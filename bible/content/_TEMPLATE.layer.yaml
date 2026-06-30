@@ -1,0 +1,36 @@
+// 层模板(权威 schema)。复制到 layers/NN-名字.yaml 后填写。
+// 每个 room = 核心循环里的一个"室"。引擎按 rooms 顺序串成一次下降。
+
+id: layer-id                 // 唯一 id,kebab-case
+name: 显示名
+depth_index: 0               // 第几层,越大越深
+biome: biome-key             // 对应 art-bible 的 biome 种子
+palette_accent: "#5FB0C9"    // 该层点缀色(在全局调色板上偏移)
+intro_caption: ""            // 进入层时一句克制的旁白(可空)
+
+# 光节奏:这一层期望的整体光压(给调参和 AI 参考)
+light_pressure: medium       // low | medium | high
+
+rooms:
+  - id: room-1
+    role: entry              // entry | descent | fork | refuel | wonder | exit
+    geometry: ""             // 引用 tilemap/几何资源名(由实现产出)
+    rappel_points: []        // 可垂降位置
+    climbables: []           // 可攀爬表面
+
+    light_sources:           // 补光点(见 systems/light)
+      - { type: lava-glow, refuel: 40 }
+
+    marks:                   // Saknussemm 记号(wayfinding)
+      - { id: mark-1, points_to: down-left, hint: "气流从左下涌出" }
+
+    hazards: []              // 危险(本游戏极少;多为环境而非敌人)
+
+    wonder:                  // 该室的奇观(若 role: wonder)
+      enabled: false
+      descriptor: ""         // 拼进 art-bible 的 biome_seed_template
+      audio_cue: wonder_reveal
+
+    checkpoint: false        // 是否安息台(补满光 + 视野展开)
+
+exit_to: next-layer-id       // 通向哪一层(或 ending)

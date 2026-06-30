@@ -1,0 +1,15 @@
+地心游记 — Third-party art credits
+====================================
+
+CC0 (public domain, no attribution required, credited anyway):
+- ansimuz (Luis Zuno): Warped Caves, Underwater Diving, Parallax Forest, Sunny... — cave/underwater/forest parallax, tilesets, props, enemies, FX.
+- JonathanPalmerGD: Seamless Parallax Cave Background.
+- peterfield2006: Mushroom Pixel Art Pack (32x32).
+
+CC-BY 4.0 (attribution required):
+- "Animated Pixel Art Raft Sprite" by Sevarihk (OpenGameArt) — the sailing raft in the 海上坐船 (Raft) level.
+  https://opengameart.org/content/animated-pixel-art-raft-sprite  (CC-BY 4.0)
+- "Cursed Lava Golem Knight" by Viachaslau Vaitsenok / VoyPix (https://www.artstation.com/voypix) — the 地心守卫 (Guardian) boss in the 地心 (Core) level.
+  https://opengameart.org/content/cursed-lava-golem-knight-pixel-art-animation  (CC-BY 4.0)
+
+Player character (Axel), most procedural backgrounds, lava, mushroom-cap textures, SFX/BGM: generated for this project.

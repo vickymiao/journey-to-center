@@ -1,0 +1,64 @@
+// 开场切片的内容(数据)。配套规格:specs/001-vertical-slice/spec.md
+// 必须在 3–5 分钟内完整体验核心:找路抉择(选错有代价) + 缺水压力 + 一瞥奇观。
+
+id: crater-descent
+name: 火山口下降(开场)
+depth_index: 0
+biome: volcanic-crater
+palette_accent: "#E2683C"        // 岩浆暖橙(原著入口的火山感)
+intro_caption: "Snæfellsjökull 火山口底部。三个洞口,只有一个通向地心。"
+
+party: [axel, lidenbrock, hans]   // 三人组
+resources:                        // 最小版求生系统
+  water: { start: 100, drain_per_distance: 1.0 }
+  food:  { start: 100, drain_per_distance: 0.4 }
+
+rooms:
+  # 1) 火山口底:核心找路抉择(忠于原著的 Scartaris 影子)
+  - id: crater-floor
+    role: fork
+    geometry: geo/crater/floor
+    choices: [chimney-left, chimney-mid, chimney-right]
+    wayfinding:
+      clue: scartaris-shadow          // 正午山峰影子指向正确洞口
+      correct: chimney-mid
+      confirm_mark: saknussemm-initials // 正确洞口刻有 Saknussemm 记号
+    marks:
+      - { id: m-scartaris, hint: "正午,远峰 Scartaris 的影子落在中间的洞口上" }
+    checkpoint: true
+
+  # 2) 选错的代价(不致死,但耗时耗水)
+  - id: wrong-chimney
+    role: dead-end
+    geometry: geo/crater/wrong-chimney
+    trigger: "选了 left 或 right"
+    cost: { water: 12, note: "下去是死路,只能爬回火山口底" }
+
+  # 3) 正确洞口下降:水开始递减 + 教授催促
+  - id: right-descent
+    role: descent
+    geometry: geo/crater/right-descent
+    rappel_points: [shaft-a, shaft-b]
+    climbables: [wall-west]
+    companion_beats:
+      - { who: lidenbrock, line: "Axel,快一点!地心不等人。" } // 冒进压力
+      - { who: hans, line: "(稳稳点头,递来水袋)" }              // 求生依靠
+    resource_beat: "第一次取舍:跟教授赌快,还是听 Hans 省着走"
+
+  # 4) 一瞥奇观:预告下面的世界(钩子)
+  - id: wonder-glimpse
+    role: wonder
+    geometry: geo/crater/fissure
+    wonder:
+      enabled: true
+      descriptor: "a crack in the rock reveals a vast impossible underground space far below, faint glow, dwarfing the party"
+      audio_cue: wonder_reveal
+
+  # 5) 第一个营地:切片结束
+  - id: first-camp
+    role: exit
+    geometry: geo/crater/first-camp
+    checkpoint: true
+    caption: "扎下第一个营地。真正的下降,从这里开始。"
+
+exit_to: layer-02-placeholder      // 下一层(切片不实现)

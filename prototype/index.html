@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>地心游记 · 开场 + 下降切片</title>
+<style>
+  html,body{margin:0;height:100%;background:#05060f;overflow:hidden}
+  #wrap{display:flex;align-items:center;justify-content:center;height:100%}
+  canvas{box-shadow:0 0 60px rgba(0,0,0,.8);border-radius:6px;image-rendering:crisp-edges;image-rendering:pixelated}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/phaser/3.80.1/phaser.min.js"></script>
+</head>
+<body>
+<div id="wrap"></div>
+<script>
+const W=960,H=540,AMBER=0xf2a65a;
+var _AC=null;function _ac(){if(!_AC){try{_AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}return _AC;}
+function _blip(f,dur,type,vol,to){var a=_ac();if(!a)return;if(a.state==='suspended')a.resume();var o=a.createOscillator(),g=a.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,a.currentTime);if(to)o.frequency.exponentialRampToValueAtTime(to,a.currentTime+dur);g.gain.setValueAtTime(vol||0.05,a.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+dur);o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+dur);}
+var SND={jump:function(){_blip(300,0.12,'square',0.05,640);},land:function(){var n=Date.now();if(SND._ll&&n-SND._ll<150)return;SND._ll=n;_blip(150,0.05,'square',0.04,95);},die:function(){_blip(220,0.45,'sawtooth',0.08,55);},score:function(){_blip(880,0.07,'square',0.045,1320);},strike:function(){_blip(110,0.32,'sawtooth',0.09,45);},dodge:function(){_blip(660,0.08,'square',0.05,980);setTimeout(function(){_blip(988,0.1,'square',0.045);},70);},win:function(){[523,659,784,1047].forEach(function(f,i){setTimeout(function(){_blip(f,0.16,'square',0.05);},i*110);});},door:function(){_blip(520,0.1,'square',0.05,760);}};
+var _mt=null,_ms=0,_bass=[147,0,147,0,175,0,131,0,147,0,147,0,196,0,175,0],_lead=[0,0,294,0,349,0,0,392,0,0,294,0,0,262,294,0];function startMusic(){if(_mt)return;var a=_ac();if(a&&a.state==='suspended')a.resume();_mt=setInterval(function(){var i=_ms%16;if(_bass[i])_blip(_bass[i],0.32,'triangle',0.032);if(_lead[i])_blip(_lead[i],0.2,'square',0.022);_ms++;},210);}
+function tex(scene){
+  if(scene.textures.exists('glow'))return;
+  const s=256,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  gr.addColorStop(0,'rgba(255,220,160,0.95)');gr.addColorStop(1,'rgba(242,166,90,0)');
+  g.fillStyle=gr;g.fillRect(0,0,s,s);scene.textures.addCanvas('glow',c);
+  const fc=document.createElement('canvas');fc.width=8;fc.height=256;const fg=fc.getContext('2d');
+  const fgr=fg.createLinearGradient(0,0,0,256);fgr.addColorStop(0,'rgba(4,6,14,0)');fgr.addColorStop(1,'rgba(4,6,14,0.92)');
+  fg.fillStyle=fgr;fg.fillRect(0,0,8,256);scene.textures.addCanvas('fgshade',fc);
+  const pc=document.createElement('canvas');pc.width=pc.height=8;const pg=pc.getContext('2d');pg.fillStyle='#fff';pg.fillRect(0,0,8,8);scene.textures.addCanvas('px',pc);
+}
+function dustTex(scene){
+  if(scene.textures.exists('dust'))return;
+  const s=32,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,246,222,1)');gr.addColorStop(1,'rgba(255,246,222,0)');
+  g.fillStyle=gr;g.fillRect(0,0,s,s);scene.textures.addCanvas('dust',c);
+}
+function flickerBob(scene){const t=scene.time.now;if(scene.lg)scene.lg.setAlpha(0.58+Math.sin(t*0.017)*0.08+(Math.random()-0.5)*0.07);}
+// 程序化"真像素"竖井:深色玄武岩壁 + 发光青色矿脉。1:1 绘制保证永远清晰,替代被拉糊的 JPEG。
+function pixShaft(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('shaftRock')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var bands=[0x1b2433,0x161e2b,0x121823,0x0d121b,0x080c13],bh=Math.ceil(H/bands.length);
+    for(var i=0;i<bands.length;i++){g.fillStyle(bands[i],1);g.fillRect(0,i*bh,W,bh+1);}        // 越深越暗的色带
+    g.fillStyle(0x05080d,1);for(var sy=48;sy<H;sy+=GR*7){g.fillRect(140,sy,W-280,4);}          // 横向岩层
+    var rock=[0x2b3343,0x232b39,0x323b4d,0x1d2531];
+    for(var y=0;y<H;y+=GR){
+      var lw=104+Math.round(30*Math.sin(y*0.010))+R(3)*GR, rw=104+Math.round(30*Math.cos(y*0.012))+R(3)*GR;
+      for(var x=0;x<lw;x+=GR){g.fillStyle(rock[R(4)],1);g.fillRect(x,y,GR,GR);}                 // 左壁逐块
+      for(var x2=W-rw;x2<W;x2+=GR){g.fillStyle(rock[R(4)],1);g.fillRect(x2,y,GR,GR);}            // 右壁逐块
+      g.fillStyle(0x44536a,1);g.fillRect(lw-GR,y,GR,GR);g.fillRect(W-rw,y,GR,GR);               // 内沿高光
+    }
+    g.generateTexture('shaftRock',W,H);g.destroy();
+    var vg=scene.make.graphics({x:0,y:0,add:false});
+    for(var vy=0;vy<H;vy+=GR){
+      var cx=Math.round((W*0.5+70*Math.sin(vy*0.013)+28*Math.sin(vy*0.041))/GR)*GR;            // 蜿蜒下落
+      vg.fillStyle(0x0e4f5c,1);vg.fillRect(cx-GR*2,vy,GR*5,GR);                                 // 外晕
+      vg.fillStyle(0x1aa6b8,1);vg.fillRect(cx-GR,vy,GR*3,GR);                                   // 中层
+      vg.fillStyle(0x9bf4ff,1);vg.fillRect(cx,vy,GR,GR);                                        // 核心
+    }
+    for(var k=0;k<70;k++){var sd=Math.random()<0.5,gx=Math.round((sd?R(120):W-R(120))/GR)*GR,gy=Math.round(R(H)/GR)*GR;
+      vg.fillStyle(Math.random()<0.5?0x6fe0ef:0xcfffff,1);vg.fillRect(gx,gy,GR,GR);}            // 岩壁晶体反光
+    vg.generateTexture('shaftVein',W,H);vg.destroy();
+  }
+  scene.add.image(0,0,'shaftRock').setOrigin(0,0).setDepth(0);
+  var v=scene.add.image(0,0,'shaftVein').setOrigin(0,0).setDepth(0).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.8);
+  scene.tweens.add({targets:v,alpha:{from:0.6,to:0.95},duration:1700,yoyo:true,repeat:-1,ease:'Sine.inOut'}); // 矿脉呼吸
+}
+// 程序化"真像素"火山口:冷蓝天空 + 暖阳 + 雪顶山脊 + 黑色火山岩口。替代写实图 + 视频。
+function pixCrater(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('craterPix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x223247,0x2b3d56,0x375069,0x46627e,0x5a7791,0x6f8aa3];               // 冷蓝天空,上深下浅
+    var sb=Math.ceil(320/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*sb,W,sb+1);}
+    g.fillStyle(0xfff1c4,1);g.fillCircle(724,118,26);g.fillStyle(0xffffff,1);g.fillCircle(724,118,13);  // 太阳
+    function cloud(cx,cy,wd){for(var k=0;k<wd;k++){var hh=(k===0||k===wd-1)?1:(2+(k%3===1?1:0));
+      for(var j=0;j<hh;j++){g.fillStyle(j===0?0xc6d4e3:0xa4b6ca,0.5);g.fillRect(cx+k*GR,cy-j*GR,GR,GR);}}}
+    cloud(96,76,9);cloud(536,54,11);cloud(312,150,7);                              // 像素云
+    for(var x=0;x<W;x+=GR){                                                        // 远处雪顶山脊
+      var rh=242+Math.round(34*Math.sin(x*0.012)+16*Math.sin(x*0.05));
+      g.fillStyle(0x39506a,1);g.fillRect(x,rh,GR,316-rh+20);
+      g.fillStyle(0xd6e4f0,1);g.fillRect(x,rh,GR,GR+(R(2)?GR:0));
+    }
+    var rock=[0x161b22,0x1d242e,0x10141a,0x222a35];                                // 黑色火山岩(火山口壁)
+    for(var x2=0;x2<W;x2+=GR){
+      var top=300+Math.round(20*Math.sin(x2*0.02+1.5)+8*Math.sin(x2*0.07));
+      for(var y=top;y<H;y+=GR){var sh=(y>444)?(R(2)?0x0c0f15:0x12161d):rock[R(4)];g.fillStyle(sh,1);g.fillRect(x2,y,GR,GR);}
+      g.fillStyle(0xb9cad9,0.85);g.fillRect(x2,top,GR,GR>>1);                       // 岩缘积雪
+      if(R(8)===0){g.fillStyle(0x8fe0ef,0.8);g.fillRect(x2,top+GR+R(40),GR>>1,GR>>1);}  // 冰晶反光
+    }
+    g.generateTexture('craterPix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'craterPix').setOrigin(0,0).setDepth(0);
+  var sg=scene.add.image(724,118,'glow').setDisplaySize(440,440).setBlendMode(Phaser.BlendModes.ADD).setDepth(0).setAlpha(0.38); // 暖阳光晕
+  scene.tweens.add({targets:sg,alpha:{from:0.3,to:0.5},duration:3000,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+}
+// 程序化"真像素"地下海:暗洞 + 钟乳石 + 发光幽蓝海 + 生物荧光。替代软 JPEG(固定背景)。
+function pixSea(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('seaPix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    g.fillStyle(0x081019,1);g.fillRect(0,0,W,H);                                    // 深洞底色
+    var gb=[[150,0x0d2730],[208,0x113b44],[266,0x155059],[320,0x1a6570]];           // 远处发光幽蓝(暮光+远海)
+    for(var i=0;i<gb.length;i++){g.fillStyle(gb[i][1],1);g.fillRect(56,gb[i][0],W-112,60);}
+    g.fillStyle(0x2f9aa8,1);g.fillRect(40,372,W-80,6);                              // 水平线高光
+    var water=[0x16606b,0x125159,0x0e4149,0x0b333a,0x09282e];                       // 海水,越深越暗
+    for(var w=0;w<water.length;w++){g.fillStyle(water[w],1);g.fillRect(0,378+w*34,W,36);}
+    for(var sy=388;sy<H;sy+=GR*2){g.fillStyle(0x5fd0dd,0.10);g.fillRect(40+R(40),sy,W-80-R(80),2);} // 水面波光
+    g.fillStyle(0x0a1019,1);for(var x=0;x<W;x+=GR){g.fillRect(x,0,GR,64+R(3)*GR);}  // 凹凸洞顶
+    function stal(sx,len){for(var k=0;k<len;k++){var ww=GR*(len-k);g.fillStyle(k<2?0x131c26:0x0a1019,1);g.fillRect(sx-(ww>>1),64+k*GR,ww,GR);}}
+    [80,210,360,520,690,860].forEach(function(sx){stal(sx+R(20),3+R(3));});         // 钟乳石
+    for(var y=0;y<H;y+=GR){g.fillStyle(0x0a1019,1);g.fillRect(0,y,16+R(2)*GR,GR);g.fillRect(W-(16+R(2)*GR),y,24,GR);} // 两侧岩壁
+    for(var b=0;b<58;b++){g.fillStyle(R(2)?0x6fe8e0:0xbfffff,0.8);g.fillRect(40+R(W-80),120+R(H-170),GR>>1,GR>>1);}   // 生物荧光
+    g.generateTexture('seaPix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'seaPix').setOrigin(0,0).setScrollFactor(0).setDepth(0);
+  var sg=scene.add.image(480,196,'glow').setDisplaySize(640,440).setBlendMode(Phaser.BlendModes.ADD).setScrollFactor(0).setDepth(0).setAlpha(0.2);
+  scene.tweens.add({targets:sg,alpha:{from:0.14,to:0.28},duration:3500,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+}
+// 程序化"真像素"标题背景:星空 + 远峰 + 火山剪影 + 暖色火山口微光。替代写实图。
+function pixTitle(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('titlePix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x070c1a,0x0c1426,0x122036,0x1b2e4a,0x26405f];                          // 夜空渐变
+    var sb=Math.ceil(H/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*sb,W,sb+1);}
+    for(var s=0;s<90;s++){g.fillStyle(R(3)?0xcfe0f5:0xffffff,0.9);g.fillRect(R(W),R(320),R(2)?2:4,2);}  // 星
+    g.fillStyle(0xdfe8f5,1);g.fillCircle(176,116,21);                                // 月亮
+    for(var x=0;x<W;x+=GR){var rh=302+Math.round(26*Math.sin(x*0.013)+14*Math.sin(x*0.06));g.fillStyle(0x1d3050,1);g.fillRect(x,rh,GR,H-rh);} // 远峰
+    var vcx=624,vtop=232;                                                            // 火山剪影
+    for(var x2=312;x2<W;x2+=GR){var dist=Math.abs(x2-vcx),ct=(dist<30)?vtop:vtop+(dist-30)*0.62;if(ct<H){g.fillStyle(0x05070d,1);g.fillRect(x2,ct,GR,H-ct);}}
+    g.generateTexture('titlePix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'titlePix').setOrigin(0,0).setDepth(0);
+  var cg=scene.add.image(624,236,'glow').setDisplaySize(200,200).setTint(0xff7a2a).setBlendMode(Phaser.BlendModes.ADD).setDepth(0).setAlpha(0.5); // 火山口暖光
+  scene.tweens.add({targets:cg,alpha:{from:0.38,to:0.66},duration:2200,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+}
+// 程序化"真像素"书房:暖色烛光房间 + 书架 + 书桌。用于序章破译场景。
+function pixStudy(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('studyPix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var warm=[0x15110a,0x1b150d,0x120e08,0x0c0906];var bh=Math.ceil(H/warm.length);
+    for(var i=0;i<warm.length;i++){g.fillStyle(warm[i],1);g.fillRect(0,i*bh,W,bh+1);}      // 暖色暗房
+    g.fillStyle(0x080604,1);g.fillRect(744,48,212,400);                                     // 书架
+    for(var sy=92;sy<440;sy+=48){g.fillStyle(0x241a10,1);g.fillRect(752,sy,196,6);
+      for(var bx=758;bx<944;bx+=10+R(6)){var hh=26+R(12);g.fillStyle([0x3a2a1a,0x2a1c14,0x432a16,0x223028,0x4a3320][R(5)],1);g.fillRect(bx,sy-hh,7+R(3),hh);}}  // 书脊
+    g.fillStyle(0x241810,1);g.fillRect(0,446,W,94);g.fillStyle(0x301f13,1);g.fillRect(0,446,W,7);  // 书桌
+    g.generateTexture('studyPix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'studyPix').setOrigin(0,0).setDepth(0);
+  var cg=scene.add.image(150,420,'glow').setDisplaySize(320,320).setTint(0xffb24a).setBlendMode(Phaser.BlendModes.ADD).setDepth(1).setAlpha(0.5); // 烛光
+  scene.tweens.add({targets:cg,alpha:{from:0.4,to:0.64},duration:600,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+}
+// 程序化"真像素"化石墓场:苍白冷空 + 远丘 + 冷雾。第五章「海那边」背景。
+function pixBoneyard(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('bonePix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x8c97a0,0x74808a,0x5e6a74,0x4a555e,0x39434b];var sb=Math.ceil(H/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*sb,W,sb+1);}            // 苍白冷空
+    for(var x=0;x<W;x+=GR){var rh=300+Math.round(22*Math.sin(x*0.010)+12*Math.sin(x*0.05));g.fillStyle(0x5a656e,1);g.fillRect(x,rh,GR,H-rh);}  // 远丘
+    g.fillStyle(0xb8c4cc,0.1);g.fillRect(0,326,W,84);                                          // 冷雾
+    for(var k=0;k<40;k++){g.fillStyle(0x707b84,1);g.fillRect(R(W),120+R(180),R(2)?3:2,2);}     // 远尘
+    g.generateTexture('bonePix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'bonePix').setOrigin(0,0).setScrollFactor(0).setDepth(0);
+}
+// 程序化"真像素"地心晶洞:紫色洞窟 + 水晶尖 + 底部岩浆辉光。终章背景。
+function pixCore(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('corePix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x190d22,0x22102f,0x2c1540,0x3a1a48,0x4a1f3e];var sb=Math.ceil(H/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*sb,W,sb+1);}            // 紫色洞窟
+    var mag=[[452,0x4a1722],[474,0x7a2a1a],[496,0xb84418],[516,0xe06a1c]];                      // 底部岩浆辉光
+    for(var m=0;m<mag.length;m++){g.fillStyle(mag[m][1],1);g.fillRect(0,mag[m][0],W,24);}
+    function crys(cx,cy,h,col){g.fillStyle(col,1);g.beginPath();g.moveTo(cx,cy-h);g.lineTo(cx+7,cy);g.lineTo(cx,cy+6);g.lineTo(cx-7,cy);g.closePath();g.fillPath();}  // 水晶菱
+    for(var k=0;k<20;k++){crys(R(W),50+R(360),12+R(28),[0x7a3aa8,0x9a4ad0,0x4aa0d0,0xc060e0][R(4)]);}
+    for(var s=0;s<44;s++){g.fillStyle(R(2)?0xc88af0:0xf0a0e0,0.7);g.fillRect(R(W),R(440),2,2);}  // 尘
+    g.generateTexture('corePix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'corePix').setOrigin(0,0).setScrollFactor(0).setDepth(0);
+}
+function makeAxel(scene,x,y){var p=scene.physics.add.sprite(x,y,'axIE').setScale(0.8).setDepth(7);p.body.setSize(38,84,true);p._dir='right';p.play('axel-idle-right');return p;}
+function axelAnim(p,vx,onG){if(vx>1)p._dir='right';else if(vx<-1)p._dir='left';
+  if(onG===false){if(p.anims&&p.anims.isPlaying)p.anims.stop();return;}
+  var moving=(vx>1||vx<-1);
+  if(moving)p.play(p._dir==='left'?'axel-left':'axel-right',true);else p.play(p._dir==='left'?'axel-idle-left':'axel-idle-right',true);
+  if(p.scene.time.now>=(p._juiceUntil||0)){var b=moving?Math.abs(Math.sin(p.scene.time.now*0.018)):0;p.setScale(0.8*(1-0.05*b),0.8*(1+0.06*b));}}  // 走路上下颠簸·卖出步态(长风衣挡住腿,用 bob 弥补)
+function axelJuice(p,kind){if(p._jz)p._jz.stop();p._juiceUntil=p.scene.time.now+150;var sX=kind==='jump'?0.66:0.95,sY=kind==='jump'?0.92:0.66;p.setScale(sX,sY);p._jz=p.scene.tweens.add({targets:p,scaleX:0.8,scaleY:0.8,duration:140,ease:'Back.out'});}
+function hud(scene){
+  scene.add.rectangle(0,0,W,38,0x05060f,0.5).setOrigin(0).setScrollFactor(0).setDepth(1100);
+  scene.livesText=scene.add.text(18,10,'',{fontFamily:'serif',fontSize:'17px',color:'#ff7a7a'}).setScrollFactor(0).setDepth(1101);
+  scene.refreshLives=function(){scene.livesText.setText('命 '+'♥'.repeat(Math.max(0,scene.registry.get('lives')||0)));};
+  scene.refreshLives();
+  scene.scoreText=scene.add.text(210,10,'',{fontFamily:'serif',fontSize:'17px',color:'#ffe39a'}).setScrollFactor(0).setDepth(1101);
+  scene.refreshScore=function(){scene.scoreText.setText('分 '+(scene.registry.get('score')||0));};
+  scene.addScore=function(n){scene.registry.set('score',(scene.registry.get('score')||0)+n);scene.refreshScore();};
+  scene.refreshScore();
+}
+function loseLife(scene,msg){if(window.SND)SND.die();
+  var n=(scene.registry.get('lives')||0)-1;scene.registry.set('lives',n);if(scene.refreshLives)scene.refreshLives();
+  if(n<=0){scene.phase='done';if(scene.cap)scene.cap.setText('全军覆没……地心终究没能抵达。').setAlpha(1);
+    scene.cameras.main.fadeOut(1400,30,6,6);
+    scene.time.delayedCall(1600,function(){scene.registry.set('lives',5);scene.registry.set('water',100);scene.registry.set('food',100);scene.registry.set('score',0);scene.scene.start('Title');});return true;}
+  if(scene.cap)scene.cap.setText(msg+'   还剩 '+n+' 条命').setAlpha(1);
+  return false;
+}
+function drainAndShow(scene,moving,rate){}  // 水/粮已移除——空操作(各场景调用保持无害)
+// 多层视差洞窟背景 + 体积光(god-ray)+ 漂浮微尘(基于 ansimuz CC0 像素美术)。给场景景深、光影与氛围——这是"精致"的核心。
+function parallaxCave(scene,opt){
+  opt=opt||{};var cam=scene.cameras.main;
+  scene.add.rectangle(0,0,W,H,(opt.base!=null?opt.base:0x140a22),1).setOrigin(0,0).setScrollFactor(0).setDepth(-30);
+  var layers=[];
+  function L(key,depth,factor,alpha,tint){
+    if(!scene.textures.exists(key))return;
+    var src=scene.textures.get(key).getSourceImage();var S=H/src.height;
+    var ts=scene.add.tileSprite(0,0,W,H,key).setOrigin(0,0).setScrollFactor(0).setDepth(depth);
+    ts.tileScaleX=ts.tileScaleY=S;if(alpha!=null)ts.setAlpha(alpha);var tt=(tint!=null?tint:(opt.tint!=null?opt.tint:0xa89eb8));ts.setTint(tt);  // 默认降饱和(不刺眼)
+    ts._f=factor;layers.push(ts);
+  }
+  (opt.layers||[['cave_back',-29,0.08,0.82],['cave_mid',-28,0.22,0.9],['cave_wall',-27,0.42,0.58]]).forEach(function(d){L(d[0],d[1],d[2],d[3],d[4]);});
+  scene.add.rectangle(0,0,W,H,(opt.haze!=null?opt.haze:0x06050f),(opt.hazeA!=null?opt.hazeA:0.52)).setOrigin(0,0).setScrollFactor(0).setDepth(-24);  // 雾化压暗·让背景后退(淡雅克制·不刺眼)
+  var rays=scene.add.graphics().setScrollFactor(0).setDepth(-23).setBlendMode(Phaser.BlendModes.ADD);
+  function drawRays(t){rays.clear();for(var i=0;i<3;i++){var x=150+i*300,w=58+14*Math.sin(t*0.0006+i*1.3);rays.fillStyle(opt.ray!=null?opt.ray:0xa890d0,0.02+0.012*Math.abs(Math.sin(t*0.0009+i*1.7)));rays.beginPath();rays.moveTo(x,-20);rays.lineTo(x+w,-20);rays.lineTo(x+w+150,H);rays.lineTo(x+70,H);rays.closePath();rays.fillPath();}}
+  if(opt.particles!==false&&scene.textures.exists('glow'))scene.add.particles(0,0,'glow',{x:{min:0,max:W},y:{min:0,max:H},scrollFactor:0,frequency:540,lifespan:7000,quantity:1,scale:{min:0.012,max:0.04},alpha:{start:0.2,end:0},tint:(opt.ptint||[0x9fe8ff,0xc89bff,0x8affd6]),speedY:{min:-10,max:-3},speedX:{min:-6,max:6},blendMode:'ADD'}).setDepth(-23);
+  if(scene._plxFn)scene.events.off('update',scene._plxFn);
+  scene._plxFn=function(){for(var i=0;i<layers.length;i++){layers[i].tilePositionX=cam.scrollX*layers[i]._f;layers[i].tilePositionY=cam.scrollY*layers[i]._f*0.4;}drawRays(scene.time.now);};
+  scene.events.on('update',scene._plxFn);
+}
+
+// —— 匕首战斗:挥砍特效(弧光)+ 命中区 + 可斩杀的地面爬兽(ansimuz 螃蟹怪)——
+function doSlash(scene){
+  if(scene._slashCD&&scene.time.now<scene._slashCD)return false;
+  scene._slashCD=scene.time.now+300;
+  var p=scene.player,dir=(p._dir==='left')?-1:1,cx=p.x+dir*30,cy=p.y-8;
+  if(window.SND&&SND.dodge)SND.dodge();
+  var arc=scene.add.graphics().setDepth(30).setBlendMode(Phaser.BlendModes.ADD);
+  arc.lineStyle(6,0xeaf6ff,0.95);arc.beginPath();arc.arc(p.x,cy,54,dir>0?-1.15:Math.PI-1.15,dir>0?1.15:Math.PI+1.15,false);arc.strokePath();
+  arc.lineStyle(2,0x9fe8ff,0.85);arc.beginPath();arc.arc(p.x,cy,40,dir>0?-1.0:Math.PI-1.0,dir>0?1.0:Math.PI+1.0,false);arc.strokePath();
+  scene.tweens.add({targets:arc,alpha:0,duration:190,onComplete:function(){arc.destroy();}});
+  scene._slashZone={x1:cx-58,x2:cx+58,y1:cy-66,y2:cy+58,t:scene.time.now};
+  return true;
+}
+function spawnCrab(scene,x,y,mn,mx){
+  if(!scene.enemies)scene.enemies=[];
+  var s=scene.add.sprite(x,y,'crab').setDepth(6).setDisplaySize(48,48);
+  if(scene.anims.exists('crab-walk'))s.play('crab-walk');
+  var e={spr:s,dir:(Math.random()<0.5?1:-1),alive:true,min:mn,max:mx};scene.enemies.push(e);return e;
+}
+function killCrab(scene,e){e.alive=false;if(scene.addScore)scene.addScore(25);if(window.SND&&SND.die)SND.die();
+  var s=e.spr;scene.tweens.add({targets:s,alpha:0,scaleX:0,scaleY:0,angle:120,duration:260,onComplete:function(){s.destroy();}});
+  if(scene.textures.exists('glow')){var g=scene.add.image(s.x,s.y-6,'glow').setDisplaySize(46,46).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd27a).setDepth(20);scene.tweens.add({targets:g,alpha:0,scaleX:2.2,scaleY:2.2,duration:300,onComplete:function(){g.destroy();}});}
+}
+function updateEnemies(scene){
+  if(!scene.enemies||!scene.player)return;var p=scene.player,z=scene._slashZone,now=scene.time.now;
+  for(var i=0;i<scene.enemies.length;i++){var e=scene.enemies[i];if(!e.alive)continue;var s=e.spr;
+    var dx=p.x-s.x,adx=Math.abs(dx);
+    if(adx<240){ if(adx>26){e.dir=dx>0?1:-1;s.x+=e.dir*1.35;} }   // 近身死区:站定,不每帧翻面(消除抖闪)
+    else { s.x+=e.dir*0.8; }
+    if(s.x<e.min){s.x=e.min;e.dir=1;} if(s.x>e.max){s.x=e.max;e.dir=-1;}
+    s.setFlipX(e.dir>0);
+    if(z&&now-z.t<100&&s.x>z.x1&&s.x<z.x2&&s.y>z.y1&&s.y<z.y2){killCrab(scene,e);continue;}
+    if(adx<28&&Math.abs(s.y-p.y)<46&&now>(scene._eInv||0)){scene._eInv=now+1300;if(scene.enemyTouch)scene.enemyTouch();}
+  }
+}
+class Boot extends Phaser.Scene{constructor(){super('Boot');}
+  preload(){this.add.text(480,260,'载入中…',{fontFamily:'serif',fontSize:'20px',color:'#cbb89a'}).setOrigin(0.5);
+    this.load.image('chars','assets/characters.jpg');this.load.image('craterbg','assets/crater-bg.jpg');
+    this.load.image('descentbg','assets/descent-bg.jpg');this.load.image('wonderbg','assets/wonder-bg.jpg');
+    for(var i=0;i<6;i++){this.load.image('axE'+i,'assets/axel/walk-east-'+i+'.png');this.load.image('axW'+i,'assets/axel/walk-west-'+i+'.png');}
+    for(var j=0;j<6;j++){this.load.image('wzE'+j,'assets/wizard/we'+j+'.png');this.load.image('wzW'+j,'assets/wizard/ww'+j+'.png');}
+    this.load.image('axIE','assets/axel/idle-east.png');this.load.image('axIW','assets/axel/idle-west.png');this.load.image('seabg','assets/sea-pixel.jpg');this.load.image('monster','assets/monster.png');this.load.image('rock','assets/rock.png');this.load.image('dagger','assets/dagger.png');this.load.image('rift','assets/rift.png');this.load.image('giant','assets/giant.png');this.load.image('core','assets/core.png');this.load.image('crystal','assets/crystal.png');this.load.image('wzIE','assets/wizard/ie.png');this.load.image('wzIW','assets/wizard/iw.png');this.load.image('groundtile','assets/ground-tile.png');this.load.image('flymon','assets/flymon.png');this.load.image('lava','assets/lava.png');
+    this.load.image('cave_back','assets/cave/back.png');this.load.image('cave_mid','assets/cave/mid.png');this.load.image('cave_wall','assets/cave/wall.png');this.load.image('cave_stone','assets/cave/stone.png');this.load.image('cave_stalac','assets/cave/stalactite.png');this.load.image('cave_plantB','assets/cave/plant-big.png');this.load.image('cave_plantS','assets/cave/plant-small.png');this.load.image('cave_head','assets/cave/stone-head.png');this.load.image('cave_gate','assets/cave/gate-01.png');
+    this.load.image('uw_back','assets/uw/back.png');this.load.image('uw_mid','assets/uw/mid.png');this.load.image('uw_props','assets/uw/props.png');
+    this.load.image('pcave_back','assets/pcave/back.png');this.load.image('pcave_far','assets/pcave/far.png');this.load.image('pcave_mid','assets/pcave/mid.png');this.load.image('pcave_front','assets/pcave/front.png');
+    this.load.image('forest_back','assets/forest/back.png');this.load.image('forest_mid','assets/forest/mid.png');this.load.image('forest_front','assets/forest/front.png');this.load.image('forest_lights','assets/forest/lights.png');
+    this.load.image('mush_purple','assets/mush/purple.png');this.load.image('mush_red','assets/mush/red.png');this.load.image('mush_orange','assets/mush/orange.png');this.load.image('mush_maroon','assets/mush/maroon.png');
+    this.load.spritesheet('raftboat','assets/raftboat.png',{frameWidth:139,frameHeight:156});this.load.image('rock_fall','assets/rock-fall.png');
+    this.load.spritesheet('boss_golem','assets/boss_golem.png',{frameWidth:200,frameHeight:112});  // CC-BY VoyPix 熔岩石巨人 Boss(已抠透明背景·12 帧呼吸)
+    this.load.spritesheet('hero_idle','assets/hero/idle.png',{frameWidth:80,frameHeight:80});this.load.spritesheet('hero_run','assets/hero/run.png',{frameWidth:80,frameHeight:80});this.load.spritesheet('hero_jump','assets/hero/jump.png',{frameWidth:80,frameHeight:80});this.load.image('hero_cling','assets/hero/cling.png');this.load.image('hero_shoot','assets/hero/shoot-up.png');this.load.spritesheet('hero_hurt','assets/hero/hurt.png',{frameWidth:80,frameHeight:80});
+    this.load.spritesheet('crab','assets/enemy/crab-walk.png',{frameWidth:32,frameHeight:32});this.load.spritesheet('jumper','assets/enemy/jumper-idle.png',{frameWidth:32,frameHeight:32});}
+  create(){tex(this);this.registry.set('water',100);this.registry.set('food',100);this.registry.set('lives',5);this.registry.set('score',0);
+    var E=[],Wv=[];for(var i=0;i<6;i++){E.push({key:'axE'+i});Wv.push({key:'axW'+i});}
+    this.anims.create({key:'axel-right',frames:E,frameRate:13,repeat:-1});
+    this.anims.create({key:'axel-left',frames:Wv,frameRate:13,repeat:-1});
+    this.anims.create({key:'axel-idle-right',frames:[{key:'axIE'}],frameRate:1});
+    this.anims.create({key:'axel-idle-left',frames:[{key:'axIW'}],frameRate:1});
+    this.anims.create({key:'wiz-east',frames:[{key:'wzE0'},{key:'wzE1'},{key:'wzE2'},{key:'wzE3'},{key:'wzE4'},{key:'wzE5'}],frameRate:7,repeat:-1});
+    this.anims.create({key:'wiz-west',frames:[{key:'wzW0'},{key:'wzW1'},{key:'wzW2'},{key:'wzW3'},{key:'wzW4'},{key:'wzW5'}],frameRate:7,repeat:-1});
+    this.anims.create({key:'crab-walk',frames:this.anims.generateFrameNumbers('crab',{start:0,end:5}),frameRate:8,repeat:-1});
+    this.anims.create({key:'jumper-idle',frames:this.anims.generateFrameNumbers('jumper',{start:0,end:3}),frameRate:6,repeat:-1});
+    this.anims.create({key:'raft-bob',frames:this.anims.generateFrameNumbers('raftboat',{start:0,end:3}),frameRate:5,repeat:-1});
+    this.anims.create({key:'golem-idle',frames:this.anims.generateFrameNumbers('boss_golem',{start:0,end:11}),frameRate:10,repeat:-1});
+    this.scene.start('Title');}
+}
+
+class Title extends Phaser.Scene{constructor(){super('Title');}
+  create(){
+    pixTitle(this,W,H);
+    this.add.rectangle(480,270,960,540,0x05060f,0.32).setDepth(1);
+    this.add.rectangle(480,270,960,540,0x000000,0).setDepth(1);
+    this.add.text(480,150,'地 心 游 记',{fontFamily:'serif',fontSize:'50px',color:'#f4ead6',stroke:'#1a1206',strokeThickness:5}).setOrigin(0.5).setDepth(2);
+    this.add.text(480,205,'Journey to the Center of the Earth',{fontFamily:'serif',fontSize:'17px',color:'#d8c6a6'}).setOrigin(0.5).setDepth(2);
+    const p=this.add.text(480,440,'按 → 键开始',{fontFamily:'serif',fontSize:'22px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(2);
+    this.tweens.add({targets:p,alpha:0.3,yoyo:true,repeat:-1,duration:900});
+    this.input.keyboard.once('keydown',()=>startMusic());this.input.once('pointerdown',()=>startMusic());
+    this.input.keyboard.once('keydown-RIGHT',()=>this.scene.start('Prologue'));
+    this.input.keyboard.once('keydown-D',()=>this.scene.start('Prologue'));
+    this.input.once('pointerdown',()=>this.scene.start('Prologue'));
+  }
+}
+
+// 序章 · 破译萨克努塞姆的符文密码(猜谜①):符文反着写,按 ↑ 倒过来读 → 出现名言 → 按 → 出发。
+class Prologue extends Phaser.Scene{constructor(){super('Prologue');}
+  create(){
+    pixStudy(this,W,H);
+    this.decoded=false;
+    var PLAIN='DESCENDE IN CRATEREM SNEFFELS · ARNE SAKNUSSEMM';this._plain=PLAIN;
+    var CODE=PLAIN.split('').reverse().join('');                                   // 反写 = 密码
+    this.add.rectangle(482,272,512,202,0x0a0806,0.55).setDepth(4);
+    this.add.rectangle(480,268,500,196,0xd8c69a).setStrokeStyle(3,0x8a6f44).setDepth(5);  // 羊皮纸
+    this.runes=this.add.text(480,250,CODE,{fontFamily:'monospace',fontSize:'19px',color:'#4a3420',align:'center',wordWrap:{width:464}}).setOrigin(0.5).setDepth(6);
+    this.mean=this.add.text(480,310,'',{fontFamily:'serif',fontSize:'17px',color:'#6a3d14',align:'center',wordWrap:{width:470}}).setOrigin(0.5).setDepth(6);
+    this.add.text(480,114,'舅舅的旧书里,掉出一张羊皮纸——\n刻满古怪的符文。它们……像是反着写的?',{fontFamily:'serif',fontSize:'18px',color:'#f2ead9',align:'center',lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(6);
+    this.prompt=this.add.text(480,470,'按 ↑ 把羊皮纸倒过来读',{fontFamily:'serif',fontSize:'20px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(6);
+    this.tweens.add({targets:this.prompt,alpha:0.4,yoyo:true,repeat:-1,duration:800});
+    this.cur=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('W,D,SPACE');
+    this.input.keyboard.once('keydown',()=>startMusic());
+  }
+  decode(){
+    if(this.decoded)return;this.decoded=true;
+    if(window.SND&&SND.dodge)SND.dodge();
+    this.tweens.add({targets:this.runes,scaleX:0,duration:220,ease:'Sine.in',onComplete:()=>{this.runes.setText(this._plain).setColor('#241608');this.tweens.add({targets:this.runes,scaleX:1,duration:240,ease:'Back.out'});}});
+    this.time.delayedCall(520,()=>{this.mean.setText('“下到斯奈菲尔的火山口……你将抵达地心。”\n—— 阿恩·萨克努塞姆');this.tweens.add({targets:this.mean,alpha:{from:0,to:1},duration:700});if(window.SND&&SND.win)SND.win();});
+    this.prompt.setText('破译成功!按 → 出发');this.cameras.main.flash(260,150,120,40);
+  }
+  update(){
+    var up=Phaser.Input.Keyboard.JustDown(this.cur.up)||Phaser.Input.Keyboard.JustDown(this.keys.W)||Phaser.Input.Keyboard.JustDown(this.keys.SPACE);
+    var right=Phaser.Input.Keyboard.JustDown(this.cur.right)||Phaser.Input.Keyboard.JustDown(this.keys.D);
+    if(up&&!this.decoded)this.decode();
+    if(right){if(this.decoded){this.cameras.main.fadeOut(800,3,4,10);this.time.delayedCall(850,()=>this.scene.start('Crater'));}
+      else{this.cameras.main.shake(170,0.005);this.prompt.setText('还看不懂……先按 ↑ 倒过来读');}}
+  }
+}
+class Crater extends Phaser.Scene{constructor(){super('Crater');}
+  create(){
+    pixCrater(this,W,H);
+    dustTex(this);
+    this.add.particles(0,0,'dust',{x:{min:240,max:660},y:{min:80,max:320},lifespan:7000,speedY:{min:-11,max:-3},speedX:{min:-5,max:5},scale:{min:0.15,max:0.5},alpha:{start:0.32,end:0},frequency:240,blendMode:'ADD'}).setDepth(2);
+    const mist=this.add.ellipse(280,470,400,90,0x9fb8d0,0.06).setDepth(2);
+    this.tweens.add({targets:mist,x:680,duration:17000,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+    this.phase='play';
+    this.solids=this.physics.add.staticGroup();
+    this.solids.add(this.add.rectangle(480,512,960,16,0,0));
+    const doorY=498,dW=58,dH=62;
+    this.doors=[{x:300,ok:false},{x:480,ok:false},{x:660,ok:true}];
+    const dg=this.add.graphics().setDepth(2);
+    this.doors.forEach(d=>{const x=d.x-dW/2,flat=doorY-(dH-dW/2);
+      dg.fillStyle(0x04060d,1);dg.beginPath();dg.moveTo(x,doorY);dg.lineTo(x,flat);dg.arc(d.x,flat,dW/2,Math.PI,0,false);dg.lineTo(x+dW,doorY);dg.closePath();dg.fillPath();
+      d.mark=this.add.graphics().setDepth(3).setAlpha(0);d.mark.lineStyle(2.4,0xaef9da,1);
+      d.mark.beginPath();d.mark.moveTo(d.x,doorY-46);d.mark.lineTo(d.x,doorY-26);d.mark.moveTo(d.x,doorY-42);d.mark.lineTo(d.x+9,doorY-49);d.mark.moveTo(d.x,doorY-34);d.mark.lineTo(d.x+9,doorY-28);d.mark.strokePath();
+      d.glow=this.add.image(d.x,doorY-30,'glow').setDisplaySize(90,90).setBlendMode(Phaser.BlendModes.ADD).setDepth(2).setAlpha(0);
+    });
+    // 猜谜② · 斯卡塔里斯峰的影子,正午斜指正确的火山口
+    var okx=this.doors.find(d=>d.ok).x;
+    var pk=this.add.graphics().setDepth(1);pk.fillStyle(0x090b12,1);pk.fillTriangle(okx+128,330,okx+158,206,okx+188,330);   // 峰
+    pk.fillStyle(0xd6e4f0,1);pk.fillTriangle(okx+150,224,okx+158,206,okx+166,224);                                          // 雪顶
+    var sh=this.add.graphics().setDepth(1).setBlendMode(Phaser.BlendModes.ADD);sh.fillStyle(0x2f4d72,0.5);  // 冷蓝影迹(叠加发亮·看得见)
+    sh.beginPath();sh.moveTo(okx+138,330);sh.lineTo(okx+178,330);sh.lineTo(okx+11,500);sh.lineTo(okx-13,500);sh.closePath();sh.fillPath();  // 长影,尖端落在正确门口
+    this.add.image(okx,490,'glow').setDisplaySize(120,120).setBlendMode(Phaser.BlendModes.ADD).setTint(0x9ec8ff).setDepth(1).setAlpha(0.32); // 影尖冷光落点
+    this.tweens.add({targets:sh,alpha:{from:0.7,to:1},duration:2600,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+    // 单人:Axel 独行
+
+    this.player=makeAxel(this,110,460);this.player.body.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player,this.solids);
+    this.lg=this.add.image(110,470,'glow').setDisplaySize(150,150).setBlendMode(Phaser.BlendModes.ADD).setDepth(6).setAlpha(0.62);
+    hud(this);
+    this.cap=this.add.text(480,500,'',{fontFamily:'serif',fontSize:'17px',color:'#f2ead9',align:'center',wordWrap:{width:860},stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.prompt=this.add.text(0,0,'',{fontFamily:'serif',fontSize:'14px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE');
+    this.say('正午——斯卡塔里斯峰的长影,斜斜指着该下的那个口。凑近确认 Saknussemm 的记号(↓)。',7000);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  attachVideo(){if(this._vd)return;this._vd=true;this.vid=this.add.video(480,270,'craterVid').setDepth(0).setLoop(true);this.vid.on('play',()=>{this.vid.setDisplaySize(960,540);this.bg.setVisible(false);});this.vid.play(true);this.vid.setDisplaySize(960,540);this.input.once('pointerdown',()=>this.vid.play(true));}
+  update(){
+    if(this.phase!=='play'){this.player.body.setVelocityX(0);return;}
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,U=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown,onF=this.player.body.blocked.down;
+    this.player.body.setVelocityX(L?-180:R?180:0);if(U&&onF){this.player.body.setVelocityY(-340);axelJuice(this.player,'jump');}
+    this.lg.setPosition(this.player.x,this.player.y);axelAnim(this.player,this.player.body.velocity.x,onF);flickerBob(this);
+    drainAndShow(this,L||R,0.8);
+    let near=null;this.doors.forEach(d=>{const close=onF&&Math.abs(this.player.x-d.x)<40;
+      d.mark.setAlpha(Phaser.Math.Linear(d.mark.alpha,(close&&d.ok)?1:0,0.12));
+      d.glow.setAlpha(Phaser.Math.Linear(d.glow.alpha,(close&&d.ok)?0.5:0,0.12));
+      if(close)near=d;});
+    if(near){this.prompt.setText(near.ok?'有 Saknussemm 的记号!按 ↓ 进入':'按 ↓ 查看').setPosition(this.player.x,this.player.y-32).setVisible(true);
+      if(Phaser.Input.Keyboard.JustDown(this.cursors.down)||Phaser.Input.Keyboard.JustDown(this.keys.S)){
+        if(near.ok){this.phase='done';this.say('正确!沿着记号,往下。',1800);this.cameras.main.fadeOut(1100,3,4,10);this.time.delayedCall(1200,()=>this.scene.start('Descent'));}
+        else{this.say('……不对。这条是死路。',2000);this.cameras.main.shake(240,0.007);}
+      }
+    }else this.prompt.setVisible(false);
+  }
+}
+
+class Descent extends Phaser.Scene{constructor(){super('Descent');}
+  create(){
+    this.WORLD=1728;this.FALL=240;
+    this.cameras.main.setBounds(0,0,W,this.WORLD);this.physics.world.setBounds(0,-100,W,this.WORLD+200);
+    parallaxCave(this,{base:0x160604,layers:[['pcave_back',-29,0.05,1],['pcave_far',-28,0.13,1],['pcave_mid',-27,0.26,1],['pcave_front',-26,0.42,0.85]],tint:0x9a5038,ray:0xff7a2a,ptint:[0xff9a40,0xffc060,0xff6a20],hazeA:0.28});  // 火山井:暖色玄武岩壁 + 上升火星(下降火山口)
+    dustTex(this);
+    this.add.particles(0,0,'dust',{x:{min:160,max:800},y:{min:0,max:1600},lifespan:6000,speedY:{min:8,max:22},speedX:{min:-4,max:4},scale:{min:0.1,max:0.4},alpha:{start:0.22,end:0},frequency:200,blendMode:'ADD'}).setDepth(2);
+    this.phase='play';this.solids=[];this.ledges=[];
+    // 第4级是岔路:600=实(刻记号·type1) / 340=虚(会塌·type2)
+    var LZ=[[360,250,150],[570,440,120],[360,630,120],[465,820,150],[600,1010,110,1],[330,1010,110,2],[390,1200,120],[600,1390,120],[480,1580,240]];
+    LZ.forEach(function(p){var cx=p[0],T=p[1],w=p[2],type=p[3]||0;
+      var r=this.physics.add.staticImage(cx,T+18,'px').setDisplaySize(w,36).refreshBody().setVisible(false);this.solids.push(r);
+      var rk=this.add.image(cx,T-2,'rock').setOrigin(0.5,0.23).setDisplaySize(w+24,(w+24)*0.4375).setDepth(1);
+      if(type===1){var mk=this.add.graphics().setDepth(5);mk.lineStyle(3,0xaef9da,1);mk.beginPath();mk.moveTo(cx,T-46);mk.lineTo(cx,T-20);mk.moveTo(cx,T-42);mk.lineTo(cx+11,T-50);mk.moveTo(cx,T-32);mk.lineTo(cx+11,T-24);mk.strokePath();   // Saknussemm 记号
+        var gl=this.add.image(cx,T-32,'glow').setDisplaySize(120,120).setBlendMode(Phaser.BlendModes.ADD).setDepth(4).setAlpha(0.5);this.tweens.add({targets:gl,alpha:{from:0.32,to:0.72},duration:1200,yoyo:true,repeat:-1});}
+      this.ledges.push({x:cx,top:T,w:w,rock:rk,good:type===1,bad:type===2});
+    },this);
+    this.bottomY=LZ[LZ.length-1][1];
+    this.player=makeAxel(this,360,150);this.player.body.setCollideWorldBounds(false);
+    this.physics.add.collider(this.player,this.solids);
+    this.cp={x:360,y:194};
+    this.lg=this.add.image(360,180,'glow').setDisplaySize(150,150).setBlendMode(Phaser.BlendModes.ADD).setDepth(6).setAlpha(0.6);
+    this.cameras.main.startFollow(this.player,true,0.1,0.1);
+    hud(this);
+    this.cap=this.add.text(480,500,'',{fontFamily:'serif',fontSize:'17px',color:'#f2ead9',align:'center',wordWrap:{width:860},stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE');
+    this.add.text(944,12,'← → 控制下落 · 踩空丢命',{fontFamily:'serif',fontSize:'13px',color:'#cdd6e6'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('往下跳。石台是错开的——边落边用 ← → 对准下一块,踩空就掉,丢一条命。',6000);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  nearestLedge(px){var b=this.ledges[0],d=1e9;this.ledges.forEach(function(l){var dd=Math.abs(l.x-px);if(dd<d){d=dd;b=l;}});return b;}
+  miss(){if(loseLife(this,'踩空了——掉下去!'))return;this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);this.cameras.main.flash(320,40,12,12);}
+  update(){
+    if(this.phase!=='play'){this.player.body.setVelocityX(0);return;}
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,onF=this.player.body.blocked.down;
+    this.player.body.setVelocityX(L?-200:R?200:0);
+    const justLanded=onF&&this._air;if(justLanded){if(window.SND)SND.land();axelJuice(this.player,'land');}this._air=!onF;
+    this.lg.setPosition(this.player.x,this.player.y);axelAnim(this.player,this.player.body.velocity.x,onF);flickerBob(this);
+    drainAndShow(this,L||R||!onF,1.0);
+    if(onF){var lz=this.nearestLedge(this.player.x),onIt=Math.abs(this.player.x-lz.x)<lz.w/2+6;
+      if(onIt&&lz.bad&&justLanded){this.say('这台子是虚的——塌了!',1500);this.cameras.main.shake(260,0.008);if(window.SND&&SND.strike)SND.strike();if(lz.rock)this.tweens.add({targets:lz.rock,alpha:0,yoyo:true,duration:240});this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);}
+      else if(onIt&&this.player.y>this.cp.y+100){this.cp={x:lz.x,y:this.player.y-6};this.addScore(10);if(window.SND)SND.score();if(lz.good&&!lz._got){lz._got=true;this.addScore(30);this.say('记号对了!这条是实的。',1500);}}}
+    if(!this._forkHinted&&this.player.y>700&&this.player.y<1010){this._forkHinted=true;this.say('岔路就在下面——认准刻着记号(✦)的台子,虚台子会塌、丢水。',3500);}
+    if(!onF&&this.player.y>this.cp.y+this.FALL)this.miss();
+    if(this.registry.get('water')<=0){this.registry.set('water',50);if(loseLife(this,'渴死了!'))return;this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);this.cameras.main.flash(300,80,40,10);}
+    if(this.registry.get('food')<=0){this.registry.set('food',50);if(loseLife(this,'饿死了!'))return;this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);this.cameras.main.flash(300,80,40,10);}
+    if(onF&&this.player.y>this.bottomY-90&&Math.abs(this.player.x-480)<170){this.phase='done';this.addScore(50);this.say('落到底了——眼前,是一片发着青光的巨菌林。',1800);this.cameras.main.fadeOut(1300,3,4,10);this.time.delayedCall(1450,()=>this.scene.start('Mushroom'));}
+  }
+}
+// 第五章 · 地下海(重写:回声寻路)。伸手不见五指,按 J 发出声波涟漪——扫过处墙/记号/鱼龙一闪。摸黑避开鱼龙走到对岸。
+class Sea extends Phaser.Scene{constructor(){super('Sea');}
+  create(){
+    this.WORLD=1900;this.exitX=1800;var GY=470;this.GY=GY;
+    this.cameras.main.setBounds(0,0,this.WORLD,540);this.physics.world.setBounds(0,0,this.WORLD,560);
+    parallaxCave(this,{base:0x02060c,layers:[['uw_back',-29,0.12,0.7],['uw_mid',-28,0.34,0.55]],ray:0x2a4a5a,ptint:[0x4f8090],hazeA:0.72});  // 极暗的水下洞窟
+    this.phase='play';this.cp={x:80,y:GY-46};this._echoCd=0;this.echoes=[];this._inv=0;
+    var floor=this.physics.add.staticImage(this.WORLD/2,GY+30,'px').setDisplaySize(this.WORLD,60).refreshBody().setVisible(false);
+    this.add.rectangle(this.WORLD/2,GY+62,this.WORLD,120,0x03080e,1).setDepth(2);
+    this.add.rectangle(0,GY+2,this.WORLD,3,0x5a90a0,0.18).setOrigin(0,0).setDepth(52);                  // 隐约的地面参照线
+    this.beasts=[];[[560,520,830],[960,900,1240],[1380,1300,1660]].forEach(function(b){var s=this.add.image(b[0],GY+2,'monster').setOrigin(0.5,1).setDisplaySize(108,54).setDepth(52).setTint(0x8fd8c8).setAlpha(0);this.beasts.push({spr:s,x:b[0],dir:1,min:b[1],max:b[2],reveal:0});},this);  // 贴地游弋的鱼龙——回声看清·跳过去
+    this.marks=[];[300,1100,1720].forEach(function(mx){var m=this.add.text(mx,GY-72,'✦',{fontFamily:'serif',fontSize:'28px',color:'#aef9da',stroke:'#06201a',strokeThickness:3}).setOrigin(0.5).setDepth(52).setAlpha(0);this.marks.push({spr:m,x:mx,y:GY-72,reveal:0});},this);
+    this.player=makeAxel(this,80,GY-46);this.player.body.setCollideWorldBounds(false);
+    this.physics.add.collider(this.player,floor);
+    this.lg=this.add.image(80,GY-46,'glow').setDisplaySize(190,190).setBlendMode(Phaser.BlendModes.ADD).setDepth(51).setAlpha(0.72).setTint(0xfff0c0);  // 提灯(小范围)
+    this.cameras.main.startFollow(this.player,true,0.1,0.1);
+    this.add.rectangle(0,0,W,H,0x010308,0.9).setOrigin(0,0).setScrollFactor(0).setDepth(50);            // 黑暗遮罩
+    this.echoG=this.add.graphics().setDepth(52).setBlendMode(Phaser.BlendModes.ADD);
+    hud(this);
+    this.cap=this.add.text(480,150,'',{fontFamily:'serif',fontSize:'17px',color:'#eafbff',align:'center',wordWrap:{width:860},lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE,J');
+    this.add.text(944,12,'→ 走 · J 发回声照亮黑暗 · ↑ 跳过鱼龙',{fontFamily:'serif',fontSize:'13px',color:'#bfe6e0'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('地下海伸手不见五指。\n按 J 发出回声——涟漪扫过处,墙、记号、鱼龙会一闪。摸黑走到对岸。',6500);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  echo(){if(this.time.now<this._echoCd)return;this._echoCd=this.time.now+820;this.echoes.push({x:this.player.x,y:this.player.y,t0:this.time.now});if(window.SND&&SND.dodge)SND.dodge();}
+  beastHit(){if(this.time.now<this._inv)return;this._inv=this.time.now+1200;var p=this.player;p.body.setVelocity((p._dir==='left'?1:-1)*250,-170);this.cameras.main.shake(240,0.01);this.cameras.main.flash(200,40,90,90);if(loseLife(this,'被鱼龙撞上了!发回声看清它在哪。'))return;}
+  update(time,delta){
+    if(this.phase!=='play'){this.player.body.setVelocityX(0);return;}
+    var p=this.player,now=this.time.now;
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,U=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown,onF=p.body.blocked.down;
+    if(onF)this._lg=now;p.body.setVelocityX(L?-200:R?200:0);
+    if(U&&(onF||now-(this._lg||-9999)<130)&&p.body.velocity.y>-60){p.body.setVelocityY(-340);this._lg=-9999;if(window.SND)SND.jump();axelJuice(p,'jump');}
+    if(onF&&this._air){if(window.SND)SND.land();axelJuice(p,'land');}this._air=!onF;
+    if(Phaser.Input.Keyboard.JustDown(this.keys.J))this.echo();
+    this.lg.setPosition(p.x,p.y);axelAnim(p,p.body.velocity.x,onF);
+    this.echoG.clear();
+    for(var i=this.echoes.length-1;i>=0;i--){var e=this.echoes[i],age=now-e.t0,r=age*0.55,a=Math.max(0,1-age/1100);if(r>660||a<=0){this.echoes.splice(i,1);continue;}this.echoG.lineStyle(3,0x7fe0ff,a*0.5);this.echoG.strokeCircle(e.x,e.y,r);}
+    var self=this;
+    function revealAt(ox,oy){var rev=0;for(var k=0;k<self.echoes.length;k++){var e=self.echoes[k],age=now-e.t0,r=age*0.55,d=Math.sqrt((ox-e.x)*(ox-e.x)+(oy-e.y)*(oy-e.y));if(Math.abs(d-r)<48)rev=Math.max(rev,Math.max(0,1-age/1100));}var dl=Math.sqrt((ox-p.x)*(ox-p.x)+(oy-p.y)*(oy-p.y));if(dl<100)rev=Math.max(rev,0.5*(1-dl/100));return rev;}
+    for(var bi=0;bi<this.beasts.length;bi++){var b=this.beasts[bi];b.x+=b.dir*1.3;if(b.x<b.min){b.x=b.min;b.dir=1;}else if(b.x>b.max){b.x=b.max;b.dir=-1;}b.spr.x=b.x;b.spr.setFlipX(b.dir<0);
+      var rev=revealAt(b.x,b.spr.y-24);b.reveal=Math.max(rev,b.reveal*0.92);b.spr.setAlpha(b.reveal);
+      if(Math.abs(b.x-p.x)<38&&onF&&now>this._inv)this.beastHit();}                                  // 只有站在地上撞到才丢命——跳过去就安全
+    for(var mi=0;mi<this.marks.length;mi++){var m=this.marks[mi],mr=revealAt(m.x,m.y);m.reveal=Math.max(mr,m.reveal*0.95);m.spr.setAlpha(m.reveal);}
+    if(p.x>this.exitX-26){this.phase='done';this.say('摸到了对岸——浪头上,停着一具旧木筏。',1600);this.cameras.main.fadeOut(1200,8,10,16);this.time.delayedCall(1350,()=>this.scene.start('Raft'));}
+  }
+}
+// 第五章 · 海那边——化石墓场与巨人(原著)。红灯绿灯凝视 + 捡匕首 + 读记号选对裂隙。
+class Boneyard extends Phaser.Scene{constructor(){super('Boneyard');}
+  create(){
+    this.WORLD=1820;var groundY=474;this.groundY=groundY;
+    this.cameras.main.setBounds(0,0,this.WORLD,540);this.physics.world.setBounds(0,0,this.WORLD,560);
+    parallaxCave(this,{base:0x0e1422,ray:0x7fb0e0,tint:0xa6b6d6});                                  // 远岸的水晶洞窟(冷色调,区别于地心的暖紫)
+    for(var bx=120;bx<this.WORLD;bx+=260)this.add.image(bx,0,'cave_stalac').setOrigin(0.5,0).setDisplaySize(46,62).setDepth(1).setAlpha(0.8).setTint(0xb4c6e6);
+    // 地面:化石地面贴图(冷色)+ 暗土 + ansimuz 石块点缀
+    this.add.rectangle(this.WORLD/2,groundY+60,this.WORLD,110,0x0b1018).setDepth(2);
+    this.add.tileSprite(0,groundY-8,this.WORLD,40,'groundtile').setOrigin(0,0).setDepth(3).setTint(0xc2cee0);
+    for(var sx=180;sx<this.WORLD;sx+=340)this.add.image(sx,groundY-6,'cave_stone').setOrigin(0.5,1).setDisplaySize(58,32).setDepth(4).setTint(0xb2bcd0);
+    var gr=this.physics.add.staticImage(this.WORLD/2,groundY+40,'px').setDisplaySize(this.WORLD,80).refreshBody().setVisible(false);
+    // 头顶有翼魔盘旋——盲眼追热,蓄力后垂直发射激光(看红痕·错开它)
+    this.phase='play';this.cp={x:70,y:430};this.hasDagger=false;
+    this.DANGER=[430,1300];                                                                       // 怪物只在这段空旷地带开火(两头是安全区)
+    this.mon=this.add.image(300,118,'flymon').setOrigin(0.5,0.5).setDisplaySize(120,84).setDepth(9);
+    this.monGlow=this.add.image(300,118,'glow').setDisplaySize(150,150).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff3018).setDepth(8).setAlpha(0);
+    this.tweens.add({targets:this.mon,y:106,yoyo:true,repeat:-1,duration:1400,ease:'Sine.inOut'});
+    this.laserG=this.add.graphics().setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
+    this.warnG=this.add.graphics().setDepth(10);
+    this.laserState='idle';this.laserT=0;this.laserX=300;this._lcool=0;
+    // 萨克努塞姆的匕首(安全起步段·微微发光·捡到后柄上刻着要匹配的符文)
+    this.dagger=this.add.image(300,groundY-34,'dagger').setOrigin(0.5,0.5).setDisplaySize(80,36).setDepth(7);
+    this.dGlow=this.add.image(300,groundY-30,'glow').setDisplaySize(108,108).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe7a0).setDepth(6).setAlpha(0.45);
+    this._dtw=this.tweens.add({targets:this.dagger,y:groundY-44,yoyo:true,repeat:-1,duration:1100,ease:'Sine.inOut'});
+    this.tweens.add({targets:this.dGlow,alpha:{from:0.3,to:0.7},yoyo:true,repeat:-1,duration:1100});
+    // 三道裂痕各刻不同符文;匕首随机给出要匹配的那一个
+    var RUNES=['ᚦ','ᛉ','ᛟ'];this.targetRune=RUNES[(Math.random()*3)|0];
+    this.rifts=[{x:1400,rune:RUNES[0]},{x:1570,rune:RUNES[1]},{x:1740,rune:RUNES[2]}];
+    this.rifts.forEach(function(rf){
+      rf.img=this.add.image(rf.x,groundY+12,'rift').setOrigin(0.5,1).setDisplaySize(112,156).setDepth(3);
+      this.add.image(rf.x,groundY-66,'glow').setDisplaySize(118,196).setBlendMode(Phaser.BlendModes.ADD).setTint(0xaef9da).setDepth(2).setAlpha(0.14);
+      rf.runeT=this.add.text(rf.x,groundY-150,rf.rune,{fontFamily:'serif',fontSize:'30px',color:'#cdeadd',stroke:'#06201a',strokeThickness:4}).setOrigin(0.5).setDepth(6);
+      this.tweens.add({targets:rf.runeT,alpha:{from:0.5,to:0.95},yoyo:true,repeat:-1,duration:1200});},this);
+    this.player=makeAxel(this,70,430);this.player.body.setCollideWorldBounds(true);
+    this.physics.add.collider(this.player,gr);
+    this.lg=this.add.image(70,440,'glow').setDisplaySize(140,140).setBlendMode(Phaser.BlendModes.ADD).setDepth(7).setAlpha(0.5);
+    this.cameras.main.startFollow(this.player,true,0.1,0.1);
+    hud(this);
+    this.cap=this.add.text(480,128,'',{fontFamily:'serif',fontSize:'17px',color:'#f2ead9',align:'center',wordWrap:{width:880},lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.prompt=this.add.text(0,0,'',{fontFamily:'serif',fontSize:'14px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(1102);
+    this.sealTxt=this.add.text(480,40,'',{fontFamily:'serif',fontSize:'18px',color:'#ffd24a',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1103).setAlpha(0);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE,J');
+    // 荒野里爬行的化石爬兽——拿到匕首后按 J 斩杀(否则碰到它会受伤)
+    spawnCrab(this,640,groundY-15,480,800);spawnCrab(this,1060,groundY-15,900,1250);
+    this.add.text(944,12,'→ 走 · 红痕亮=激光将至,错开它 · 拿匕首后 J 挥砍',{fontFamily:'serif',fontSize:'13px',color:'#e6c0b0'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('石碑上是萨克努塞姆的字:\n「空中翼影盘旋,盲而逐热。它蓄力时,大地有红痕为印——痕落之处,生者退避。」',8500);
+  }
+  enemyTouch(){this._stun=this.time.now+340;var dir=(this.player._dir==='left')?1:-1;this.player.body.setVelocity(dir*210,-170);this.cameras.main.shake(200,0.008);this.cameras.main.flash(160,120,40,30);if(loseLife(this,'被荒野的爬兽咬了!用 J 砍它。'))return;}
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  updateLaser(dt){var p=this.player;
+    var tx=(this.laserState==='aim'||this.laserState==='fire')?this.laserX:p.x;
+    this.mon.x+=(tx-this.mon.x)*0.04;if(Math.abs(tx-this.mon.x)>24)this.mon.setFlipX(tx<this.mon.x);
+    this.monGlow.x=this.mon.x;this.monGlow.y=this.mon.y;
+    this.laserT+=dt;
+    if(this.laserState==='idle'){
+      if(this.monGlow.alpha>0)this.monGlow.setAlpha(Math.max(0,this.monGlow.alpha-0.05));
+      this.warnG.clear();this.laserG.clear();
+      if(this.laserT>=1100){this.laserT=0;
+        if(p.x>this.DANGER[0]&&p.x<this.DANGER[1]){this.laserState='aim';this.laserX=Phaser.Math.Clamp(p.x+p.body.velocity.x*0.6,40,this.WORLD-40);if(window.SND&&SND.dodge)SND.dodge();}}
+    } else if(this.laserState==='aim'){
+      var pr=Math.min(1,this.laserT/750);this.monGlow.setAlpha(0.85*pr);
+      var g=this.warnG;g.clear();var pulse=0.4+0.6*Math.abs(Math.sin(this.laserT*0.02));
+      g.fillStyle(0xff2010,0.10+0.12*pulse);g.fillRect(this.laserX-7,this.mon.y,14,this.groundY-this.mon.y);
+      g.fillStyle(0xff3020,0.25+0.35*pulse);g.fillEllipse(this.laserX,this.groundY-1,54,15);
+      g.lineStyle(3,0xff5038,0.5+0.4*pulse);g.strokeEllipse(this.laserX,this.groundY-1,54,15);
+      if(this.laserT>=750){this.laserState='fire';this.laserT=0;
+        if(Math.abs(p.x-this.laserX)<46&&this.time.now>this._lcool)this.laserHit();
+        if(window.SND&&SND.strike)SND.strike();this.cameras.main.shake(140,0.006);}
+    } else if(this.laserState==='fire'){
+      this.warnG.clear();var fg=this.laserG;fg.clear();var a=Math.max(0,1-this.laserT/320),top=this.mon.y,h=this.groundY-this.mon.y+8;
+      fg.fillStyle(0xff6a28,0.5*a);fg.fillRect(this.laserX-16,top,32,h);
+      fg.fillStyle(0xffc444,0.8*a);fg.fillRect(this.laserX-8,top,16,h);
+      fg.fillStyle(0xffffff,0.95*a);fg.fillRect(this.laserX-3,top,6,h);
+      fg.fillStyle(0xfff0c0,0.6*a);fg.fillEllipse(this.laserX,this.groundY-1,84,22);
+      if(this.laserT>=320){this.laserState='idle';this.laserT=0;}
+    }}
+  laserHit(){this._lcool=this.time.now+800;this._stun=this.time.now+440;
+    this.player.body.setVelocity(this.player.x<this.laserX?-260:260,-200);
+    this.cameras.main.shake(280,0.011);this.cameras.main.flash(200,255,80,40);
+    if(loseLife(this,'被激光击中!锁定的红痕要错开。'))return;}
+  enterRift(rf){if(!this.hasDagger){this.say('裂缝里黑漆漆——看不清刻的符文。先找到匕首。',2000);this.cameras.main.shake(160,0.005);this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);return;}
+    if(rf.rune===this.targetRune){this.phase='done';this.say('符文对上了——就是这道缝。钻进去,下面是直坠地心的深渊。',2000);this.cameras.main.fadeOut(1300,4,6,12);this.time.delayedCall(1450,()=>this.scene.start('Chasm'));}
+    else{this.say('符文不对……死路一条!',1800);this.cameras.main.shake(220,0.008);this.player.body.setVelocity(0,-120);if(loseLife(this,'走错了裂缝!'))return;this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);}}
+  win(){this.addScore(300);if(window.SND)SND.win();var sc=this.registry.get('score');
+    this.add.rectangle(480,270,960,540,0x04060c,0.78).setScrollFactor(0).setDepth(1200);
+    this.add.text(480,168,'通 关 !',{fontFamily:'serif',fontSize:'58px',color:'#ffe7a0',stroke:'#1a1206',strokeThickness:6}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.add.text(480,250,'你穿过化石墓场,钻进萨克努塞姆指引的裂缝——\n前方,是真正的地心。',{fontFamily:'serif',fontSize:'18px',color:'#e8dcc4',align:'center',lineSpacing:6}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.add.text(480,338,'最终得分  '+sc,{fontFamily:'serif',fontSize:'32px',color:'#9fe7c4',stroke:'#06140c',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    var rt=this.add.text(480,408,'按 → 重新出发',{fontFamily:'serif',fontSize:'20px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.tweens.add({targets:rt,alpha:0.3,yoyo:true,repeat:-1,duration:800});this.cameras.main.flash(500,180,180,160);
+    this.input.keyboard.once('keydown-RIGHT',()=>this.restartGame());this.input.keyboard.once('keydown-D',()=>this.restartGame());}
+  restartGame(){this.registry.set('lives',5);this.registry.set('water',100);this.registry.set('food',100);this.registry.set('score',0);this.scene.start('Title');}
+  update(time,delta){
+    if(this.phase!=='play'){this.player.body.setVelocityX(0);return;}
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,U=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown,onF=this.player.body.blocked.down;
+    if(this.time.now>(this._stun||0))this.player.body.setVelocityX(L?-200:R?200:0);
+    if(U&&onF&&this.time.now>(this._stun||0)){this.player.body.setVelocityY(-330);axelJuice(this.player,'jump');}
+    if(onF&&this._air){if(window.SND)SND.land();axelJuice(this.player,'land');}this._air=!onF;
+    this.lg.setPosition(this.player.x,this.player.y);axelAnim(this.player,this.player.body.velocity.x,onF);flickerBob(this);
+    this.updateLaser(delta||16.7);
+    updateEnemies(this);
+    if(this.hasDagger&&Phaser.Input.Keyboard.JustDown(this.keys.J))doSlash(this);
+    if(!this.hasDagger&&Math.abs(this.player.x-300)<52){this.hasDagger=true;if(this._dtw)this._dtw.stop();this.dagger.destroy();this.dGlow.destroy();this.sealTxt.setText('匕首柄上的刻痕:  '+this.targetRune).setAlpha(1);this.say('捡到萨克努塞姆的匕首!按 J 挥砍荒野里的爬兽。柄上刻着符文「'+this.targetRune+'」——三道裂缝,各刻一符。',3600);if(window.SND&&SND.dodge)SND.dodge();}
+    var near=null;this.rifts.forEach(function(rf){if(onF&&Math.abs(this.player.x-rf.x)<58)near=rf;},this);
+    if(near){this.prompt.setText('按 ↓ 钻这道缝').setPosition(this.player.x,this.player.y-34).setVisible(true);
+      if(Phaser.Input.Keyboard.JustDown(this.cursors.down)||Phaser.Input.Keyboard.JustDown(this.keys.S))this.enterRift(near);}else this.prompt.setVisible(false);
+  }
+}
+// 终章 · 地心(重写:Boss 战)。地心守卫——熔岩巨像:闪避落石、岩浆喷柱、地火冲击波;待它力竭垂首、岩浆核心外露时按 J 劈砍。三阶段,击碎核心 → 破译终章(呼应序章猜谜)。
+class Core extends Phaser.Scene{constructor(){super('Core');}
+  create(){
+    var GY=472;this.GY=GY;this.cx=W/2;
+    this.cameras.main.setBounds(0,0,W,H);this.physics.world.setBounds(0,0,W,H);
+    parallaxCave(this,{base:0x1a0822,layers:[['pcave_back',-29,0.05,0.7],['pcave_mid',-28,0.14,0.42]],tint:0x7e2f58,ray:0xff6a3a,ptint:[0xff8a3a,0xffb060,0xff5a2a],hazeA:0.4});  // 地心熔岩穹顶:暖紫岩壁 + 上升火星
+    // 底部岩浆海(发光·纯装饰——地面在其上,不再有上涌淹死的设定)
+    this.magma=this.add.tileSprite(W/2,H,W,96,'lava').setOrigin(0.5,1).setDepth(2);
+    this.mglow=this.add.image(W/2,GY+44,'glow').setDisplaySize(1240,320).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff5a1a).setDepth(2).setAlpha(0.4);
+    this.tweens.add({targets:this.mglow,alpha:{from:0.26,to:0.5},yoyo:true,repeat:-1,duration:900});
+    // 竞技场地面(实心·走全宽——不再跳台子)
+    this.floor=this.physics.add.staticImage(W/2,GY+30,'px').setDisplaySize(W,60).refreshBody().setVisible(false);
+    this.add.tileSprite(0,GY-6,W,42,'groundtile').setOrigin(0,0).setDepth(3).setTint(0x7a4a3e);
+    this.add.rectangle(W/2,GY+1,W,5,0xffb24a,0.8).setDepth(3);  // 焦红地缝光
+    [110,300,660,860].forEach(function(x){this.add.image(x,0,'cave_stalac').setOrigin(0.5,0).setDisplaySize(48,66).setDepth(1).setAlpha(0.85).setTint(0xc89ad0);},this);
+    [[150,GY-4],[810,GY-4]].forEach(function(c){this.add.image(c[0],c[1],'crystal').setOrigin(0.5,1).setDisplaySize(60,54).setDepth(4).setTint(0xd08ae0);},this);
+    // —— 地心守卫(Boss)——
+    this.bossX=this.cx;this.bossCoreY=GY-43;this.bossY=this.bossCoreY;this.coreR=38;   // 守卫站地上,胸口核心固定在劈砍高度
+    this.buildBoss();
+    this.bossMax=6;this.bossHP=6;   // 调简单:9→6 血(更短)
+    // 玩家(已带萨克努塞姆的匕首)
+    this.player=makeAxel(this,140,GY-46).setDepth(12);this.player.body.setCollideWorldBounds(true);  // 站在巨像身前(高于 Boss 与危险层)
+    this.physics.add.collider(this.player,this.floor);
+    this.lg=this.add.image(140,GY-40,'glow').setDisplaySize(150,150).setBlendMode(Phaser.BlendModes.ADD).setDepth(11).setAlpha(0.5).setTint(0xffd0a0);
+    hud(this);
+    // Boss 血条
+    this.add.rectangle(W/2,52,448,20,0x1a0810,0.9).setScrollFactor(0).setDepth(1101);
+    this.add.rectangle(W/2,52,440,12,0x40121a,1).setScrollFactor(0).setDepth(1101);
+    this.bossBar=this.add.rectangle(260,52,440,12,0xff4a3a,1).setOrigin(0,0.5).setScrollFactor(0).setDepth(1102);
+    this.add.text(W/2,34,'地 心 守 卫',{fontFamily:'serif',fontSize:'14px',color:'#ffc0b0',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cap=this.add.text(480,168,'',{fontFamily:'serif',fontSize:'17px',color:'#f6ead9',align:'center',wordWrap:{width:840},lineSpacing:5,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.bprompt=this.add.text(W/2,300,'',{fontFamily:'serif',fontSize:'17px',color:'#fff0a0',stroke:'#3a1000',strokeThickness:4}).setOrigin(0.5).setScrollFactor(0).setDepth(1102).setAlpha(0);
+    this.seal=this.add.text(W/2,250,'',{fontFamily:'monospace',fontSize:'18px',color:'#ffcf8a',align:'center',wordWrap:{width:620},stroke:'#2a1000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1203).setAlpha(0);
+    this.warnG=this.add.graphics().setDepth(9);
+    this.fxG=this.add.graphics().setDepth(10).setBlendMode(Phaser.BlendModes.ADD);
+    this.phase='play';this.bstate='intro';this.bt=0;this.atkLeft=0;this.haz=[];this.shocks=[];this._inv=0;this._stun=0;this.vhits=0;this.cleared=false;
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE,J');
+    this.add.text(944,12,'← → 走位躲攻击 · ↑ 跳过地火 · 它垂首露核心时按 J 劈砍',{fontFamily:'serif',fontSize:'13px',color:'#e6c6d6'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('地心守卫挡在最后——熔岩为甲,岩浆为心。\n躲开它的攻势,等它力竭垂首,用匕首劈碎那颗核心。',5200);
+  }
+  buildBoss(){
+    // 地心守卫 = CC-BY 熔岩石巨人骑士(VoyPix);脚踏岩浆地面,胸口岩浆徽记 = 弱点核心
+    this.bossAura=this.add.image(this.bossX,this.GY-92,'glow').setDisplaySize(340,340).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff5a2a).setDepth(7).setAlpha(0.2);
+    this.boss=this.add.sprite(this.bossX,this.GY+4,'boss_golem').setOrigin(0.5,1).setDisplaySize(300,168).setDepth(8);
+    if(this.anims.exists('golem-idle'))this.boss.play('golem-idle');
+    this.bossCoreGlow=this.add.image(this.bossX,this.bossCoreY,'glow').setDisplaySize(104,104).setBlendMode(Phaser.BlendModes.ADD).setTint(0xff8a30).setDepth(9).setAlpha(0.4);
+    this.coreRing=this.add.image(this.bossX,this.bossCoreY,'glow').setDisplaySize(66,66).setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0b0).setDepth(9).setAlpha(0);  // 破绽期亮起的弱点环
+    this.tweens.add({targets:this.bossCoreGlow,alpha:{from:0.3,to:0.62},scaleX:{from:0.9,to:1.12},scaleY:{from:0.9,to:1.12},yoyo:true,repeat:-1,duration:780});
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  phaseNow(){return this.bossHP>4?1:(this.bossHP>2?2:3);}   // 6血:5-6=一阶 3-4=二阶 1-2=三阶(三阶段都保留)
+  pickLanes(n){var cols=[210,350,490,630,770],out=[];Phaser.Utils.Array.Shuffle(cols);for(var i=0;i<cols.length&&out.length<n;i++){var ok=true;for(var j=0;j<out.length;j++)if(Math.abs(cols[i]-out[j])<130)ok=false;if(ok)out.push(cols[i]);}return out;}
+  startRound(){this.atkLeft=(this.phaseNow()===1?1:2);this.beginAttack();}   // 每回合攻击数减少(1阶1次/2-3阶2次)
+  beginAttack(){this.bstate='telegraph';this.bt=0;this.bprompt.setAlpha(0);this.fxG.clear();
+    var ph=this.phaseNow();this.atkType=(ph===1?'rock':(ph===2?'geyser':(this.atkLeft%2===0?'shock':'rock')));
+    this.telDur=(ph===1?1300:(ph===2?1150:1000));this.haz=[];   // 预警变长,反应时间更足
+    if(this.atkType==='rock'||this.atkType==='geyser'){var lanes=this.pickLanes(ph===1?1:2);for(var i=0;i<lanes.length;i++)this.haz.push({x:lanes[i],type:this.atkType,state:'warn'});}   // 同时危险更少(1阶1道/2阶2道·空隙更宽)
+    else this.haz.push({x:this.cx,type:'shock',state:'warn'});
+    if(window.SND&&SND.dodge)SND.dodge();
+  }
+  fireAttack(){this.bstate='strike';this.bt=0;this.fxG.clear();
+    if(this.atkType==='rock'){this.strikeDur=1150;for(var i=0;i<this.haz.length;i++){var h=this.haz[i];h.state='active';h.spr=this.add.image(h.x,-40,'rock_fall').setDisplaySize(46,46).setDepth(11);h.vy=0;h.done=false;}if(window.SND)SND.strike();}
+    else if(this.atkType==='geyser'){this.strikeDur=560;for(var i=0;i<this.haz.length;i++)this.haz[i].state='active';this.cameras.main.shake(160,0.006);if(window.SND)SND.strike();}
+    else{this.strikeDur=1500;this.cameras.main.shake(280,0.012);if(window.SND)SND.strike();this.shocks=[{x:this.cx,dir:-1},{x:this.cx,dir:1}];this.haz=[];}
+  }
+  beginVuln(){this.bstate='vuln';this.bt=0;this.vhits=0;this.haz=[];this.shocks=[];this.warnG.clear();this.fxG.clear();
+    this.bprompt.setText('破绽!冲上去按 J 劈砍核心').setAlpha(1);
+    if(this.boss)this.tweens.add({targets:this.boss,angle:{from:-4,to:4},yoyo:true,repeat:1,duration:140});   // 踉跄
+    this.say('守卫力竭,熔岩之躯一晃——胸口核心炽亮外露!冲上去,按 J!',2000);}
+  endVuln(){this.bstate='recover';this.bt=0;this.bprompt.setAlpha(0);}
+  hitBoss(){this.bossHP=Math.max(0,this.bossHP-1);this.vhits++;this.addScore(40);
+    this.bossBar.width=440*(this.bossHP/this.bossMax);
+    this.cameras.main.shake(160,0.008);this.cameras.main.flash(110,255,120,60);
+    this.boss.setTintFill(0xfff0d0);this.time.delayedCall(90,()=>{if(this.boss)this.boss.clearTint();});
+    if(window.SND)SND.strike();
+    for(var i=0;i<6;i++){(()=>{var a=Math.random()*6.28,d=this.add.image(this.bossX,this.bossY,'glow').setDisplaySize(20,20).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffd27a).setDepth(13);this.tweens.add({targets:d,x:this.bossX+Math.cos(a)*60,y:this.bossY+Math.sin(a)*60,alpha:0,duration:340,onComplete:function(){d.destroy();}});})();}
+    if(this.bossHP<=0){this.dieBoss();return;}
+    if(this.vhits>=2)this.endVuln();   // 一次破绽砍 2 下就够(6血→3个破绽窗,三阶段各一次)
+  }
+  bossHurt(msg){if(this.time.now<this._inv)return;this._inv=this.time.now+1400;this._stun=this.time.now+240;   // 受击后无敌更久(1.4s),不易连环挨打
+    var dir=this.player.x<this.bossX?-1:1;this.player.body.setVelocity(dir*150,-170);   // 击退更温和
+    this.cameras.main.shake(220,0.01);this.cameras.main.flash(170,200,60,30);
+    if(loseLife(this,msg||'被地心守卫击中!'))return;}
+  dieBoss(){this.bstate='dying';this.phase='done';this.bprompt.setAlpha(0);this.warnG.clear();this.fxG.clear();this.bossBar.width=0;
+    if(this.coreRing)this.coreRing.setAlpha(0);if(this.bossCoreGlow)this.tweens.add({targets:this.bossCoreGlow,alpha:0,duration:900});
+    if(window.SND)SND.win();this.cameras.main.shake(700,0.012);this.cameras.main.flash(500,255,180,120);
+    for(var i=0;i<22;i++){(()=>{var a=Math.random()*6.28,r=40+Math.random()*120,d=this.add.image(this.bossX,this.bossY,'glow').setDisplaySize(28,28).setBlendMode(Phaser.BlendModes.ADD).setTint([0xffd27a,0xff7a2a,0xfff0c0][i%3]).setDepth(14);this.tweens.add({targets:d,x:this.bossX+Math.cos(a)*r,y:this.bossY+Math.sin(a)*r,alpha:0,scaleX:0,scaleY:0,duration:600+Math.random()*400,onComplete:function(){d.destroy();}});})();}
+    this.tweens.add({targets:this.boss,y:'+=30',alpha:0.1,angle:8,duration:1200,ease:'Quad.in'});   // 巨像倾颓·沉入岩浆
+    if(this.bossAura)this.tweens.add({targets:this.bossAura,alpha:0,duration:900});
+    this.say('核心碎裂——守卫崩解成滚烫的流光,沉入脚下的岩浆。',2600);
+    this.time.delayedCall(1300,()=>this.finale());
+  }
+  finale(){
+    var PLAIN='AD CENTRUM TERRAE PERVENI · ARNE SAKNUSSEMM',CODE=PLAIN.split('').reverse().join('');
+    this.say('守卫散尽,地心的岩浆里浮起萨克努塞姆最后的字——又是反着的。',3000);
+    this.seal.setText(CODE).setAlpha(1);if(window.SND&&SND.dodge)SND.dodge();
+    this.time.delayedCall(1100,()=>{this.tweens.add({targets:this.seal,scaleX:0,duration:240,ease:'Sine.in',onComplete:()=>{this.seal.setText(PLAIN+'\n「我已抵达地心。」').setColor('#fff0c0');this.tweens.add({targets:this.seal,scaleX:1,duration:260,ease:'Back.out'});}});this.cameras.main.flash(420,255,200,120);});
+    this.time.delayedCall(2600,()=>{this.cameras.main.flash(800,255,180,100);this.cameras.main.shake(700,0.006);if(window.SND)SND.win();this.time.delayedCall(1000,()=>this.win());});
+  }
+  win(){this.cleared=true;if(this.seal)this.seal.setAlpha(0);if(this.cap)this.cap.setAlpha(0);this.addScore(500);var sc=this.registry.get('score');
+    this.add.rectangle(480,270,960,540,0x0a0410,0.84).setScrollFactor(0).setDepth(1200);
+    this.add.text(480,150,'抵 达 地 心',{fontFamily:'serif',fontSize:'56px',color:'#ffd27a',stroke:'#3a1206',strokeThickness:6}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.add.text(480,232,'从冰岛的火山口,一路下到世界的中心——\n你斩碎了地心的守卫,走完萨克努塞姆走过的路,还更远了一步。',{fontFamily:'serif',fontSize:'18px',color:'#f0dcc4',align:'center',lineSpacing:6}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.add.text(480,330,'最终得分  '+sc,{fontFamily:'serif',fontSize:'34px',color:'#9fe7c4',stroke:'#06140c',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    var rt=this.add.text(480,406,'按 → 再走一遍',{fontFamily:'serif',fontSize:'20px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1201);
+    this.tweens.add({targets:rt,alpha:0.3,yoyo:true,repeat:-1,duration:800});this.cameras.main.flash(600,200,180,160);
+    this.input.keyboard.once('keydown-RIGHT',()=>this.restartGame());this.input.keyboard.once('keydown-D',()=>this.restartGame());}
+  restartGame(){this.registry.set('lives',5);this.registry.set('water',100);this.registry.set('food',100);this.registry.set('score',0);this.scene.start('Title');}
+  update(time,delta){
+    var dt=(delta||16.7)/1000,t=this.time.now;
+    if(this.magma){this.magma.tilePositionX+=0.25;this.magma.tilePositionY=(this.magma.tilePositionY+0.05)%48;}
+    // 守卫站定(呼吸动画自走);破绽期身躯踉跄摇晃 + 胸口核心炽亮、弱点环亮起
+    var _vuln=this.bstate==='vuln';
+    if(this.boss&&this.bstate!=='dying'){if(_vuln)this.boss.setAngle(Math.sin(t*0.019)*3.4);else this.boss.setAngle(this.boss.angle*0.86);}
+    if(this.coreRing)this.coreRing.setAlpha(_vuln?(0.45+0.45*Math.abs(Math.sin(t*0.01))):Math.max(0,this.coreRing.alpha*0.9));
+    if(this.bossCoreGlow)this.bossCoreGlow.setScale(_vuln?1.25:1);
+    if(this.bossAura)this.bossAura.setAlpha(_vuln?0.32:0.18);
+    if(this.phase!=='play'){if(this.player&&this.player.body)this.player.body.setVelocityX(0);return;}
+    var L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,U=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown,onF=this.player.body.blocked.down;
+    if(t>(this._stun||0))this.player.body.setVelocityX(L?-210:R?210:0);
+    if(U&&onF&&t>(this._stun||0)){this.player.body.setVelocityY(-360);if(window.SND)SND.jump();axelJuice(this.player,'jump');}
+    if(onF&&this._air){if(window.SND)SND.land();axelJuice(this.player,'land');}this._air=!onF;
+    this.lg.setPosition(this.player.x,this.player.y);axelAnim(this.player,this.player.body.velocity.x,onF);flickerBob(this);
+    if(this.keys.J.isDown)doSlash(this);   // 按住/连点 J 都行(doSlash 自带 300ms 冷却)
+    var z=this._slashZone;
+    if(z&&this.bstate==='vuln'&&t-z.t<120){var bx=this.bossX,by=this.bossY;if(z.x1<bx+this.coreR&&z.x2>bx-this.coreR&&z.y1<by+this.coreR&&z.y2>by-this.coreR){this._slashZone=null;this.hitBoss();}}
+    this.bt+=(delta||16.7);
+    if(this.bstate==='intro'){if(this.bt>=2400)this.startRound();}
+    else if(this.bstate==='telegraph'){this.drawWarn(true);if(this.bt>=this.telDur)this.fireAttack();}
+    else if(this.bstate==='strike'){this.updateStrike(dt);this.drawWarn(false);if(this.bt>=this.strikeDur){this.clearHaz();this.atkLeft--;if(this.atkLeft>0){this.bstate='gap';this.bt=0;}else this.beginVuln();}}
+    else if(this.bstate==='gap'){if(this.bt>=680)this.beginAttack();}   // 攻击间隙更长,有喘息
+    else if(this.bstate==='vuln'){this.bprompt.setAlpha(0.5+0.5*Math.abs(Math.sin(t*0.008)));if(this.bt>=3600)this.endVuln();}
+    else if(this.bstate==='recover'){if(this.bt>=800)this.startRound();}
+  }
+  drawWarn(teleg){var g=this.warnG;g.clear();var pulse=0.4+0.6*Math.abs(Math.sin(this.time.now*0.012));
+    for(var i=0;i<this.haz.length;i++){var h=this.haz[i];
+      if(h.type==='rock'){if(teleg||h.state==='active'){g.fillStyle(0xff3010,0.09+0.14*pulse);g.fillRect(h.x-22,0,44,this.GY);g.fillStyle(0xff5020,0.28+0.3*pulse);g.fillEllipse(h.x,this.GY-2,54,16);}}
+      else if(h.type==='geyser'){if(teleg){g.fillStyle(0xff6010,0.16+0.22*pulse);g.fillEllipse(h.x,this.GY-2,60,18);g.lineStyle(3,0xffa020,0.4+0.4*pulse);g.strokeEllipse(h.x,this.GY-2,60,18);}}
+      else if(h.type==='shock'){if(teleg){g.fillStyle(0xff5020,0.14+0.2*pulse);g.fillRect(0,this.GY-10,W,12);g.fillStyle(0xffd23a,0.4+0.3*pulse);g.fillCircle(this.cx,this.GY-6,18+10*pulse);}}
+    }
+  }
+  updateStrike(dt){var p=this.player,t=this.time.now,grounded=p.body.blocked.down;
+    if(this.atkType==='rock'){
+      for(var i=0;i<this.haz.length;i++){var h=this.haz[i];if(!h.spr||h.done)continue;h.vy+=1500*dt;h.spr.y+=h.vy*dt;h.spr.angle+=6;
+        if(Math.abs(p.x-h.x)<24&&Math.abs(h.spr.y-p.y)<40)this.bossHurt('被坠石砸中!看落点阴影,走位躲开。');
+        if(h.spr.y>=this.GY-18){h.done=true;h.state='done';h.spr.y=this.GY-18;this.impact(h.x);var sp=h.spr;h.spr=null;this.time.delayedCall(140,function(){if(sp)sp.destroy();});}
+      }
+    } else if(this.atkType==='geyser'){
+      var fg=this.fxG;fg.clear();var a=this.bt<400?1:Math.max(0,1-(this.bt-400)/160);
+      for(var i=0;i<this.haz.length;i++){var h=this.haz[i],top=this.GY-186;
+        fg.fillStyle(0xff6a28,0.5*a);fg.fillRect(h.x-20,top,40,this.GY-top);
+        fg.fillStyle(0xffc444,0.8*a);fg.fillRect(h.x-11,top,22,this.GY-top);
+        fg.fillStyle(0xffffff,0.9*a);fg.fillRect(h.x-4,top,8,this.GY-top);
+        if(this.bt<420&&Math.abs(p.x-h.x)<30)this.bossHurt('被岩浆喷柱烫到!站到喷口之间的空隙。');
+      }
+    } else if(this.atkType==='shock'){
+      var fg=this.fxG;fg.clear();
+      for(var i=this.shocks.length-1;i>=0;i--){var s=this.shocks[i];s.x+=s.dir*3.9*(dt*60);var sx=s.x;   // 冲击波更慢,好跳过
+        fg.fillStyle(0xff7a2a,0.6);fg.fillEllipse(sx,this.GY-14,30,46);fg.fillStyle(0xffd23a,0.85);fg.fillEllipse(sx,this.GY-14,16,34);
+        if(grounded&&Math.abs(p.x-sx)<24)this.bossHurt('被地火冲击波掀飞!看准它跳过去。');   // 判定更窄,更宽容
+        if(s.x<-30||s.x>W+30)this.shocks.splice(i,1);
+      }
+    }
+  }
+  impact(x){this.cameras.main.shake(110,0.005);if(window.SND)SND.land();
+    for(var i=0;i<5;i++){(()=>{var d=this.add.image(x,this.GY-10,'glow').setDisplaySize(16,16).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb060).setDepth(12);this.tweens.add({targets:d,x:x+(Math.random()-0.5)*70,y:this.GY-20-Math.random()*30,alpha:0,duration:300,onComplete:function(){d.destroy();}});})();}}
+  clearHaz(){this.fxG.clear();this.warnG.clear();for(var i=0;i<this.haz.length;i++){if(this.haz[i].spr)this.haz[i].spr.destroy();}this.haz=[];this.shocks=[];}
+}
+// 程序化"真像素"巨菌林背景:幽暗靛蓝 + 远处发青巨菇剪影 + 孢子荧光。第四章 蘑菇林。
+function pixMushroom(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('mushPix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x0a0612,0x0d0a1a,0x101426,0x0c1620,0x081a1e];var bh=Math.ceil(H/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*bh,W,bh+1);}
+    function bigShroom(cx,cap,stalkH,col,glow){
+      g.fillStyle(col,1);g.fillRect(cx-7,cap,14,stalkH);
+      g.fillStyle(glow,1);for(var k=0;k<8;k++){var ww=66-k*8;g.fillRect(cx-(ww>>1),cap-22+k*3,ww,4);}
+      g.fillStyle(col,1);g.fillRect(cx-34,cap,68,4);}
+    [[120,300,170,0x101a22,0x1c4a44],[300,250,220,0x0e1620,0x163e3a],[520,330,140,0x101a22,0x1d524a],[700,270,200,0x0e1620,0x14403c],[880,310,160,0x101a22,0x1c4a44]].forEach(function(m){bigShroom(m[0],m[1],m[2],m[3],m[4]);});
+    g.fillStyle(0x060a08,1);g.fillRect(0,474,W,H-474);
+    for(var sp=0;sp<78;sp++){g.fillStyle(R(2)?0x4fe0c0:0x80ffe0,0.7);g.fillRect(R(W),60+R(400),GR>>1,GR>>1);}
+    g.generateTexture('mushPix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'mushPix').setOrigin(0,0).setScrollFactor(0).setDepth(0);
+  var mg=scene.add.image(480,300,'glow').setDisplaySize(720,500).setBlendMode(Phaser.BlendModes.ADD).setTint(0x2fe0b8).setScrollFactor(0).setDepth(0).setAlpha(0.12);
+  scene.tweens.add({targets:mg,alpha:{from:0.08,to:0.18},duration:3200,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+}
+function mushTex(scene){
+  if(scene.textures.exists('mcapS'))return;
+  function cap(key,capCol,glowCol,stalkCol){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    g.fillStyle(stalkCol,1);g.fillRect(33,30,14,18);
+    for(var k=0;k<6;k++){var ww=80-k*12;g.fillStyle(k<2?glowCol:capCol,1);g.fillRect(40-(ww>>1),8+k*4,ww,5);}
+    g.fillStyle(glowCol,1);g.fillRect(5,30,70,4);
+    g.fillStyle(0xffffff,0.8);g.fillRect(28,14,4,4);g.fillRect(47,18,4,4);g.fillRect(38,12,4,4);
+    g.generateTexture(key,80,48);g.destroy();}
+  cap('mcapS',0x1f7a6e,0x5fe0c8,0x123a34);
+  cap('mcapT',0x4a7a2a,0x9ad84a,0x2c4a1a);
+}
+// 第四章 · 蘑菇林(原著:地下海岸的巨菌森林)。在巨菇伞盖间跳跃过黑暗林渊;青光沉稳者可驻足,绿光一胀一息者踏上即塌——别停留。
+// 第四章 · 蘑菇林(重写:抓钩荡绳)。在巨菌间用绳荡过无底暗渊——按住勾住、摆动、松手飞向下一朵。换掉重复的"跳台子"。
+class Mushroom extends Phaser.Scene{constructor(){super('Mushroom');}
+  create(){
+    this.WORLD=1820;this.voidY=600;var GY=460;this.GY=GY;
+    this.cameras.main.setBounds(0,0,this.WORLD,540);this.physics.world.setBounds(0,-500,this.WORLD,1500);
+    parallaxCave(this,{base:0x06140e,layers:[['forest_back',-29,0.1,1],['forest_mid',-28,0.24,1],['forest_front',-26,0.42,0.85]],tint:0x244a3a,ray:0x4fe0b0,ptint:[0x6fe8c0,0x9affd6,0xbfffe8],hazeA:0.42});  // 干净的发光森林(ansimuz 视差森林·压暗成地下荧光林)
+    this.phase='play';this.cp={x:110,y:GY-46};this.G=1100;this._gcd=0;
+    this.solids=[];
+    [[110,GY,190],[this.WORLD-120,GY,210]].forEach(function(s){this.solids.push(this.physics.add.staticImage(s[0],s[1]+18,'px').setDisplaySize(s[2],38).refreshBody().setVisible(false));this.add.image(s[0],s[1]-2,'cave_stone').setOrigin(0.5,0.5).setDisplaySize(s[2],Math.min(58,s[2]*0.34)).setDepth(4).setTint(0x7a9a78);},this);
+    this.anchors=[];var MS=['mush_purple','mush_red','mush_orange','mush_maroon'];
+    [[300,250],[560,224],[820,256],[1080,228],[1340,252],[1560,234]].forEach(function(m,i){var ax=m[0],cy=m[1];
+      var vg=this.add.graphics().setDepth(2);vg.lineStyle(9,0x2c4630,1);vg.lineBetween(ax,0,ax,cy-6);vg.lineStyle(3,0x6fb86a,0.55);vg.lineBetween(ax,0,ax,cy-6);  // 粗藤(替掉丑细线)
+      var glow=this.add.image(ax,cy,'glow').setDisplaySize(152,152).setBlendMode(Phaser.BlendModes.ADD).setTint(0x7fffd0).setDepth(3).setAlpha(0.5);
+      this.add.image(ax,cy,MS[i%MS.length]).setOrigin(0.5,0.5).setDisplaySize(124,124).setDepth(4);
+      this.tweens.add({targets:glow,alpha:{from:0.32,to:0.7},yoyo:true,repeat:-1,duration:1400,ease:'Sine.inOut'});
+      this.anchors.push({x:ax,y:cy+8});},this);
+    this.player=makeAxel(this,110,GY-46);this.player.body.setCollideWorldBounds(false);
+    this.physics.add.collider(this.player,this.solids);
+    this.lg=this.add.image(110,GY-46,'glow').setDisplaySize(140,140).setBlendMode(Phaser.BlendModes.ADD).setDepth(7).setAlpha(0.5).setTint(0x9fffe0);
+    this.cameras.main.startFollow(this.player,true,0.1,0.1);
+    this.ropeG=this.add.graphics().setDepth(6);
+    this.attached=false;this.anchor=null;this.len=0;this.ang=0;this.angVel=0;
+    hud(this);
+    this.cap=this.add.text(480,150,'',{fontFamily:'serif',fontSize:'17px',color:'#eafff4',align:'center',wordWrap:{width:880},lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE');
+    this.add.text(944,12,'按住 空格/↑ 勾住巨菇荡绳 · 松开飞出去 · ←→ 加力',{fontFamily:'serif',fontSize:'13px',color:'#bfe6d8'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('巨菌如林,脚下是无底的暗渊。\n按住 空格 勾住巨菇荡过去,荡到高处松手,飞向下一朵。',6500);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  nearestAnchor(){var p=this.player,b=null,bd=400;for(var i=0;i<this.anchors.length;i++){var a=this.anchors[i],dx=a.x-p.x,dy=a.y-p.y,d=Math.sqrt(dx*dx+dy*dy);if(d<bd&&a.x>p.x-90&&a.y<p.y+100){bd=d;b=a;}}return b;}
+  attach(a){var p=this.player,dx=p.x-a.x,dy=p.y-a.y;this.attached=true;this.anchor=a;this.len=Phaser.Math.Clamp(Math.sqrt(dx*dx+dy*dy),70,300);this.ang=Math.atan2(dy,dx);
+    var vx=p.body.velocity.x,vy=p.body.velocity.y,tx=-Math.sin(this.ang),ty=Math.cos(this.ang);this.angVel=(vx*tx+vy*ty)/this.len;
+    p.body.setAllowGravity(false);p.body.setVelocity(0,0);if(window.SND&&SND.dodge)SND.dodge();}
+  release(){if(!this.attached)return;var p=this.player,tx=-Math.sin(this.ang),ty=Math.cos(this.ang),sp=this.len*this.angVel,vx=tx*sp,vy=ty*sp;this.attached=false;this.anchor=null;
+    var na=null,bd=1e9;for(var i=0;i<this.anchors.length;i++){var a=this.anchors[i];if(a.x>p.x+40&&(a.x-p.x)<bd){bd=a.x-p.x;na=a;}}
+    if(na){var T=0.5,avx=(na.x-p.x)/T,avy=(na.y-p.y)/T-0.5*760*T;vx=vx*0.62+avx*0.38;vy=vy*0.62+avy*0.38;}            // 飞行微微朝下一朵巨菇修正(更宽容·必过)
+    p.body.setAllowGravity(true);p.body.setVelocity(vx,vy);this._gcd=this.time.now+170;if(window.SND)SND.jump();}
+  swingDeath(){this.attached=false;if(this.player.body)this.player.body.setAllowGravity(true);if(loseLife(this,'掉进林底的暗渊!'))return;this.player.body.reset(this.cp.x,this.cp.y);this.player.body.setVelocity(0,0);this.cameras.main.flash(300,8,30,22);}
+  update(time,delta){
+    if(this.phase!=='play'){if(this.player.body)this.player.body.setVelocityX(0);return;}
+    var dt=Math.min(0.05,(delta||16.7)/1000),p=this.player;
+    var hold=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown||this.cursors.space.isDown,L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown;
+    if(this.attached){
+      if(R)this.angVel-=2.6*dt;if(L)this.angVel+=2.6*dt;                                            // ←→ 加力(R=向右荡)
+      this.angVel+=(this.G/this.len)*Math.cos(this.ang)*dt;this.angVel*=0.999;this.angVel=Phaser.Math.Clamp(this.angVel,-2.8,2.8);this.ang+=this.angVel*dt;  // 限速:别越荡越疯(可控的飞出)
+      var nx=this.anchor.x+this.len*Math.cos(this.ang),ny=this.anchor.y+this.len*Math.sin(this.ang);p.body.reset(nx,ny);
+      this.ropeG.clear();var ax=this.anchor.x,ay=this.anchor.y,sag=Math.min(22,Math.abs(nx-ax)*0.16),mx=(ax+nx)/2,my=(ay+ny)/2+sag;
+      this.ropeG.lineStyle(7,0x2c4630,0.98);this.ropeG.lineBetween(ax,ay,mx,my);this.ropeG.lineBetween(mx,my,nx,ny);
+      this.ropeG.lineStyle(2,0x7fd07a,0.7);this.ropeG.lineBetween(ax,ay,mx,my);this.ropeG.lineBetween(mx,my,nx,ny);
+      if(!hold)this.release();
+    } else {
+      this.ropeG.clear();
+      if(hold&&this.time.now>this._gcd){var a=this.nearestAnchor();if(a)this.attach(a);}
+      if(p.body.blocked.down)p.body.setVelocityX(L?-200:R?200:0);
+    }
+    this.lg.setPosition(p.x,p.y);axelAnim(p,this.attached?0:p.body.velocity.x,this.attached?true:p.body.blocked.down);
+    if(p.y>this.voidY)this.swingDeath();
+    if(p.x>this.WORLD-170){this.phase='done';if(this.attached){this.attached=false;p.body.setAllowGravity(true);}this.addScore(50);this.say('荡到了对岸——脚下,是发光的地下海。',1600);this.cameras.main.fadeOut(1200,4,10,14);this.time.delayedCall(1350,()=>this.scene.start('Sea'));}
+  }
+}
+// 程序化"真像素"地下海开阔水面:幽蓝洞穹 + 钟乳石 + 远处荧光。第五·五章 海上坐船。
+function pixRaftSea(scene,W,H){
+  var GR=8,R=function(n){return (Math.random()*n)|0;};
+  if(!scene.textures.exists('raftPix')){
+    var g=scene.make.graphics({x:0,y:0,add:false});
+    var sky=[0x0a1622,0x0e2030,0x123040,0x16414e,0x1b5560];var bh=Math.ceil((H*0.7)/sky.length);
+    for(var i=0;i<sky.length;i++){g.fillStyle(sky[i],1);g.fillRect(0,i*bh,W,bh+1);}
+    g.fillStyle(0x081019,1);for(var x=0;x<W;x+=GR){g.fillRect(x,0,GR,40+R(3)*GR);}
+    function stal(sx,len){for(var k=0;k<len;k++){var ww=GR*(len-k);g.fillStyle(0x0a1019,1);g.fillRect(sx-(ww>>1),k*GR,ww,GR);}}
+    [120,300,500,720,900].forEach(function(sx){stal(sx,3+R(2));});
+    for(var s=0;s<40;s++){g.fillStyle(0x7fe8e0,0.7);g.fillRect(R(W),60+R(170),GR>>1,GR>>1);}
+    g.generateTexture('raftPix',W,H);g.destroy();
+  }
+  scene.add.image(0,0,'raftPix').setOrigin(0,0).setScrollFactor(0).setDepth(0);
+}
+function raftTex(scene){
+  if(scene.textures.exists('raftwood'))return;
+  var g=scene.make.graphics({x:0,y:0,add:false});
+  for(var i=0;i<7;i++){g.fillStyle([0x6a4a2a,0x5a3e22][i%2],1);g.fillRect(i*14,3,13,22);}
+  g.fillStyle(0x3a2614,1);g.fillRect(0,2,98,3);g.fillRect(0,24,98,3);
+  g.fillStyle(0x7a5836,1);g.fillRect(46,-14,6,18);g.fillStyle(0xcdbfa0,1);g.fillRect(52,-12,22,12);
+  g.generateTexture('raftwood',98,30);g.destroy();
+  var r=scene.make.graphics({x:0,y:0,add:false});
+  for(var k=0;k<5;k++){var ww=44-k*8;r.fillStyle(k<1?0x2a3640:0x161e26,1);r.fillRect(22-(ww>>1),k*7,ww,8);}
+  r.fillStyle(0x33424c,1);r.fillRect(8,30,28,6);
+  r.generateTexture('reef',44,40);r.destroy();
+}
+// 第五·五章 · 海上坐船(原著:乘木筏横渡地下海)。木筏随浪起伏,按 ↑ 跃过暗礁与古兽,渡到对岸。
+class Raft extends Phaser.Scene{constructor(){super('Raft');}
+  create(){
+    raftTex(this);
+    this.phase='play';this.dist=0;this.GOAL=2400;this.scroll=2.6;this._inv=0;
+    this.laneMin=175;this.laneMax=785;this.raftY=452;
+    // 顶视海面:深水 + 两侧洞壁 + 下滚波光 + 远处荧光
+    var WB=[0x05121c,0x07212c,0x0a303d,0x0e3f4d,0x12505e];var bh=Math.ceil(H/WB.length);                  // 纵深渐变:越深越暗
+    for(var wi=0;wi<WB.length;wi++)this.add.rectangle(0,wi*bh,W,bh+1,WB[wi],1).setOrigin(0,0).setScrollFactor(0).setDepth(0);
+    this.add.tileSprite(0,0,132,H,'cave_wall').setOrigin(0,0).setScrollFactor(0).setDepth(1).setTint(0x244852).setAlpha(0.92);     // 两侧岩壁(复用洞窟贴图)
+    this.add.tileSprite(W-132,0,132,H,'cave_wall').setOrigin(0,0).setScrollFactor(0).setDepth(1).setTint(0x244852).setAlpha(0.92);
+    this.waveG=this.add.graphics().setScrollFactor(0).setDepth(1);
+    this.caustG=this.add.graphics().setScrollFactor(0).setDepth(2).setBlendMode(Phaser.BlendModes.ADD);                            // 焦散光斑(动)
+    for(var i=0;i<22;i++)this.add.rectangle(150+Math.random()*660,Math.random()*H,3,3,0x7fe8e0,0.5).setScrollFactor(0).setDepth(2);
+    if(this.textures.exists('glow'))this.add.particles(0,0,'glow',{x:{min:150,max:W-150},y:H+10,scrollFactor:0,frequency:380,lifespan:6000,scale:{min:0.02,max:0.06},alpha:{start:0,end:0.3},tint:[0x9fe8ff,0xcffaff],speedY:{min:-110,max:-66},speedX:{min:-8,max:8},blendMode:'ADD'}).setDepth(2);  // 上升气泡
+    // 远处对岸:像真的海岸(沙岩地 + 浪沫水线 + 礁石),随进度从画面顶端压下来
+    var land=this.add.tileSprite(0,0,W,180,'groundtile').setOrigin(0.5,1).setTint(0xbaa886);
+    var darkl=this.add.rectangle(0,-92,W,180,0x241c10,0.45).setOrigin(0.5,0.5);
+    var foam2=this.add.rectangle(0,6,W,4,0x9fd8c8,0.5).setOrigin(0.5,0.5);
+    var foam=this.add.rectangle(0,-1,W,9,0xeafaf4,0.92).setOrigin(0.5,0.5);
+    this.shoreLbl=this.add.text(0,-54,'对 岸',{fontFamily:'serif',fontSize:'30px',color:'#f4ead6',stroke:'#3a2a12',strokeThickness:5}).setOrigin(0.5);
+    var sRocks=[];for(var sr=0;sr<6;sr++)sRocks.push(this.add.image(-392+sr*156,-16-((sr*37)%42),'cave_stone').setOrigin(0.5,1).setDisplaySize(48,28).setTint(0xa89c84));
+    this.shoreC=this.add.container(W/2,-240,[darkl,land,foam2,foam].concat(sRocks).concat([this.shoreLbl])).setScrollFactor(0).setDepth(3);
+    this.raft=this.add.sprite(480,this.raftY,'raftboat').setOrigin(0.5,0.5).setDisplaySize(102,114).setDepth(5);if(this.anims.exists('raft-bob'))this.raft.play('raft-bob');  // CC-BY 木筏(无帆·原木+绳·随浪起伏)
+    this.lg=this.add.image(480,this.raftY,'glow').setDisplaySize(150,150).setBlendMode(Phaser.BlendModes.ADD).setDepth(4).setAlpha(0.4);
+    this.obs=[];this._spawn=48;
+    hud(this);
+    // 清晰的航程条:出发 →(船标)→ 对岸,带百分比
+    this.add.rectangle(W/2,514,548,18,0x081620,0.92).setScrollFactor(0).setDepth(1101);
+    this.add.rectangle(W/2,514,536,8,0x12303a,1).setScrollFactor(0).setDepth(1101);
+    this.pbFg=this.add.rectangle(212,514,4,8,0x4fd0c0,1).setOrigin(0,0.5).setScrollFactor(0).setDepth(1102);
+    this.pbMark=this.add.rectangle(212,514,7,18,0xeafff4,1).setScrollFactor(0).setDepth(1103);
+    this.add.text(202,514,'出发',{fontFamily:'serif',fontSize:'12px',color:'#9fc0b8'}).setOrigin(1,0.5).setScrollFactor(0).setDepth(1102);
+    this.add.text(758,514,'对岸',{fontFamily:'serif',fontSize:'13px',color:'#d8f0e0'}).setOrigin(0,0.5).setScrollFactor(0).setDepth(1102);
+    this.pbPct=this.add.text(W/2,496,'驶向对岸  0%',{fontFamily:'serif',fontSize:'13px',color:'#bfe6e0',stroke:'#000',strokeThickness:2}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cap=this.add.text(480,118,'',{fontFamily:'serif',fontSize:'17px',color:'#eafbff',align:'center',wordWrap:{width:840},lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE');
+    this.add.text(944,12,'← → 左右划桨,躲开礁石/漩涡/古兽 · 渡向对岸',{fontFamily:'serif',fontSize:'13px',color:'#bfe6e0'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('坐木筏横渡地下海。礁石、漩涡、古兽从前方涌来——\n用 ← → 左右划桨,从空隙里穿过去。',5200);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  spawnObs(){var lane=this.laneMin+Math.random()*(this.laneMax-this.laneMin);var r=Math.random();
+    // 障碍全用真素材(原著地下海:蛇颈龙古兽、掠海翼兽、礁石、漩涡)
+    var type=r<0.40?'mon':(r<0.62?'beast':(r<0.82?'rock':'whirl'));var img,bob=false;
+    if(type==='mon'){img=this.add.image(lane,-52,'monster').setOrigin(0.5,0.5).setDisplaySize(88,74).setTint(0x8fcabb).setDepth(3);bob=true;}            // 蛇颈龙古兽
+    else if(type==='beast'){img=this.add.image(lane,-52,'flymon').setOrigin(0.5,0.5).setDisplaySize(94,66).setTint(0xb4d0c4).setDepth(3);bob=true;}        // 掠海翼兽
+    else if(type==='rock'){img=this.add.image(lane,-52,'cave_stone').setOrigin(0.5,0.5).setDisplaySize(72,50).setTint(0x6f8a86).setDepth(3);}              // 礁石(真石块)
+    else img=this.add.image(lane,-44,'glow').setDisplaySize(82,82).setBlendMode(Phaser.BlendModes.ADD).setTint(0x2f88a0).setDepth(3).setAlpha(0.85);         // 漩涡
+    this.obs.push({img:img,x:lane,y:-52,type:type,hit:false,spin:type==='whirl',bob:bob});}
+  hit(){if(this.time.now<this._inv)return;this._inv=this.time.now+1100;this.cameras.main.shake(240,0.012);this.cameras.main.flash(170,120,30,30);
+    this.raft.setTint(0xff6060);this.time.delayedCall(700,()=>{if(this.raft)this.raft.clearTint();});
+    if(loseLife(this,'撞上了!'))return;}
+  update(time,delta){
+    if(this.phase!=='play')return;
+    var dt=(delta||16.7)/16.7,t=this.time.now;
+    this.dist+=this.scroll*dt;var prog=Math.min(1,this.dist/this.GOAL);
+    this.pbFg.width=Math.max(4,536*prog);this.pbMark.x=212+536*prog;this.pbPct.setText('驶向对岸  '+Math.round(prog*100)+'%');
+    var sy=prog>0.6?(-240+(prog-0.6)/0.4*360):-240;this.shoreC.y=sy;
+    this.waveG.clear();var t2=t*0.001;                                                                                              // 滔天海浪:大浪峰白沫翻滚而来
+    for(var wi=0;wi<7;wi++){var by=((t*0.085)+wi*108)%(H+220)-110;for(var wx=132;wx<W-132;wx+=12){var yy=by+Math.sin(wx*0.025+wi*1.3+t2*2)*15;this.waveG.fillStyle(0x0c3a44,0.4);this.waveG.fillRect(wx,yy+8,12,18);this.waveG.fillStyle(0xc6ecf0,0.5);this.waveG.fillRect(wx,yy,12,6);this.waveG.fillStyle(0x6fd0dd,0.32);this.waveG.fillRect(wx,yy+5,12,4);}}
+    this.caustG.clear();var cs=(t*0.045)%118;                                                                                       // 焦散光斑:随水下滚、明灭
+    for(var ccy=-118+cs;ccy<H+60;ccy+=118){for(var ccx=200;ccx<W-150;ccx+=150){var a=0.045+0.05*Math.sin(t*0.0026+ccx*0.05+ccy*0.04);if(a>0.01){this.caustG.fillStyle(0x6fe0ff,a);this.caustG.fillEllipse(ccx+26*Math.sin(t*0.0018+ccy*0.05),ccy,76,24);}}}
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown;
+    var vx=(L?-1:0)+(R?1:0);this.raft.x=Phaser.Math.Clamp(this.raft.x+vx*5.0*dt,this.laneMin,this.laneMax);this.raft.setAngle(vx*7);
+    this.lg.setPosition(this.raft.x,this.raftY);
+    this.caustG.fillStyle(0xbfeeff,0.10);this.caustG.fillTriangle(this.raft.x-18,this.raftY+10,this.raft.x+18,this.raftY+10,this.raft.x,this.raftY+66);  // 船尾尾迹
+    this._spawn-=dt;if(this._spawn<=0){this.spawnObs();this._spawn=24+Math.random()*26;}
+    for(var i=this.obs.length-1;i>=0;i--){var o=this.obs[i];o.y+=this.scroll*1.7*dt;o.img.y=o.y+(o.bob?Math.sin(o.y*0.06)*4:0);if(o.spin)o.img.rotation+=0.05*dt;
+      if(!o.hit&&Math.abs(o.y-this.raftY)<30&&Math.abs(o.x-this.raft.x)<46){o.hit=true;this.hit();}
+      if(o.y>H+50){o.img.destroy();this.obs.splice(i,1);}}
+    if(this.dist>=this.GOAL){this.phase='done';this.say('对岸到了——脚下又踩上坚实的化石滩。',1600);this.cameras.main.fadeOut(1200,8,10,16);this.time.delayedCall(1350,()=>this.scene.start('Boneyard'));}
+  }
+}
+// 终幕前 · 深渊(竖直关卡):一级级向下攀降,躲开头顶坠落的岩石,直坠地心。画面纵向滚动——换个方向玩。
+// 终幕前 · 深渊(重写:光束机关解谜)。一束光从顶端射下,转动地上的水晶把光「/」「\」反射或「○」放行,导到右上的受光台——接通光路,石门开。动脑·慢节奏。
+class Chasm extends Phaser.Scene{constructor(){super('Chasm');}
+  create(){
+    this.WW=1000;var GY=472;this.GY=GY;
+    this.cameras.main.setBounds(0,0,this.WW,540);this.physics.world.setBounds(0,0,this.WW,560);
+    parallaxCave(this,{base:0x0a0518,layers:[['pcave_back',-29,0.05,0.6],['pcave_far',-28,0.11,0.42],['pcave_mid',-27,0.2,0.3]],ray:0x8a5ad0,ptint:[0xc09af0,0x9a6ad8,0x7a4ac0],hazeA:0.44});
+    this.phase='play';this._inv=0;this.solved=false;
+    var floor=this.physics.add.staticImage(this.WW/2,GY+30,'px').setDisplaySize(this.WW,60).refreshBody().setVisible(false);
+    this.add.tileSprite(0,GY-6,this.WW,38,'groundtile').setOrigin(0,0).setDepth(3).setTint(0xa090b8);
+    this.add.rectangle(this.WW/2,GY+62,this.WW,120,0x0a0814,1).setDepth(2);
+    // 紫晶深渊氛围(装饰·压暗后退·不抢解谜元素):洞顶钟乳石 + 远壁发光晶簇 + 底缝紫辉
+    for(var dsx=70;dsx<this.WW;dsx+=180)this.add.image(dsx,0,'cave_stalac').setOrigin(0.5,0).setDisplaySize(40+((dsx*7)%18),54+((dsx*5)%26)).setDepth(1).setAlpha(0.42).setTint(0x6e4aa0);
+    [[36,322,72,0x7a3ac0],[230,250,58,0x9a4ad0],[520,188,66,0x6a3ab0],[760,232,60,0x8a4ad8],[968,318,70,0x7a3ac0]].forEach(function(c){
+      this.add.image(c[0],c[1],'glow').setDisplaySize(c[2]*2.4,c[2]*2.4).setBlendMode(Phaser.BlendModes.ADD).setTint(0x9a5ad0).setDepth(0).setAlpha(0.12);
+      var cr=this.add.image(c[0],c[1],'crystal').setOrigin(0.5,1).setDisplaySize(c[2],c[2]*1.18).setDepth(1).setTint(c[3]).setAlpha(0.62);
+      this.tweens.add({targets:cr,alpha:{from:0.5,to:0.78},yoyo:true,repeat:-1,duration:1600+((c[0]*13)%1400),ease:'Sine.inOut'});},this);
+    this.add.rectangle(this.WW/2,GY+1,this.WW,5,0x9a6ad0,0.5).setDepth(3).setBlendMode(Phaser.BlendModes.ADD);  // 地缝紫辉
+    this.srcX=150;this.srcY=72;
+    this.add.image(this.srcX,this.srcY,'glow').setDisplaySize(96,96).setBlendMode(Phaser.BlendModes.ADD).setTint(0xfff0a0).setDepth(6).setAlpha(0.8);
+    this.add.rectangle(this.srcX,this.srcY,42,30,0x5a4a28).setDepth(6);this.add.rectangle(this.srcX,this.srcY+17,26,8,0xffe08a).setDepth(6);
+    this.tgtX=830;this.tgtY=74;
+    this.tgtGlow=this.add.image(this.tgtX,this.tgtY,'glow').setDisplaySize(84,84).setBlendMode(Phaser.BlendModes.ADD).setTint(0x6affd0).setDepth(6).setAlpha(0.25);
+    this.add.image(this.tgtX,this.tgtY,'crystal').setOrigin(0.5,0.5).setDisplaySize(56,52).setDepth(6).setTint(0x9fffe0);
+    this.crystals=[];var INIT=[0,1,0,1];
+    [[150,430],[380,430],[620,430],[830,430]].forEach(function(p,i){
+      this.add.image(p[0],p[1]+28,'cave_stone').setOrigin(0.5,1).setDisplaySize(48,32).setDepth(4).setTint(0x6a5a7a);
+      var img=this.add.image(p[0],p[1],'crystal').setOrigin(0.5,0.5).setDisplaySize(52,48).setDepth(5);
+      var ind=this.add.graphics().setDepth(6);
+      this.crystals.push({x:p[0],y:p[1],state:INIT[i],img:img,ind:ind});},this);
+    this.SOLUTION=[1,2,2,0];                                                                            // A='\' B=○ C=○ D='/'
+    this.beamG=this.add.graphics().setDepth(7).setBlendMode(Phaser.BlendModes.ADD);
+    this.gateBody=this.physics.add.staticImage(this.WW-26,GY-44,'px').setDisplaySize(40,150).refreshBody().setVisible(false);
+    this.gate=this.add.rectangle(this.WW-26,GY-44,40,150,0x3a2a4a,1).setDepth(5);
+    this.gateBar=this.add.rectangle(this.WW-26,GY-44,40,150,0x9f6ad0,0.45).setDepth(5).setBlendMode(Phaser.BlendModes.ADD);
+    this.player=makeAxel(this,80,GY-46);this.player.body.setCollideWorldBounds(false);
+    this.physics.add.collider(this.player,floor);this.physics.add.collider(this.player,this.gateBody);
+    this.lg=this.add.image(80,GY-46,'glow').setDisplaySize(140,140).setBlendMode(Phaser.BlendModes.ADD).setDepth(8).setAlpha(0.5);
+    this.cameras.main.startFollow(this.player,true,0.12,0.12);
+    this.rocks=[];this._rockT=1400;
+    hud(this);
+    this.cap=this.add.text(W/2,150,'',{fontFamily:'serif',fontSize:'17px',color:'#eafff4',align:'center',wordWrap:{width:870},lineSpacing:6,stroke:'#000',strokeThickness:3}).setOrigin(0.5).setScrollFactor(0).setDepth(1102);
+    this.prompt=this.add.text(0,0,'',{fontFamily:'serif',fontSize:'14px',color:'#ffe7bf',stroke:'#000',strokeThickness:3}).setOrigin(0.5).setDepth(1102);
+    this.cursors=this.input.keyboard.createCursorKeys();this.keys=this.input.keyboard.addKeys('A,D,S,W,SPACE,J');
+    this.add.text(944,12,'← → 走到水晶旁 · J 转动它 · 把光导到右上受光台',{fontFamily:'serif',fontSize:'13px',color:'#cdbfe6'}).setOrigin(1,0).setScrollFactor(0).setDepth(1101);
+    this.say('一束光从顶端射下。地上的水晶能转——\n「/」「\\」反射,转到「○」让光穿过。把光接到右上的受光台,石门就开。',7000);
+  }
+  say(t,ms){this.cap.setText(t).setAlpha(1);if(this._ct)this._ct.remove();if(ms)this._ct=this.time.delayedCall(ms,()=>this.tweens.add({targets:this.cap,alpha:0,duration:800}));}
+  reflect(dx,dy,st){if(st===0){if(dx>0)return[0,-1];if(dx<0)return[0,1];if(dy>0)return[-1,0];return[1,0];}else{if(dx>0)return[0,1];if(dx<0)return[0,-1];if(dy>0)return[1,0];return[-1,0];}}
+  traceBeam(){var segs=[],x=this.srcX,y=this.srcY+20,dx=0,dy=1,lit=false;
+    for(var step=0;step<12;step++){var best=null,bd=1e9;
+      var cands=this.crystals.slice();cands.push({x:this.tgtX,y:this.tgtY,tgt:true});
+      for(var ci=0;ci<cands.length;ci++){var c=cands[ci];
+        if(dx!==0){if(Math.abs(c.y-y)<26&&((c.x-x)*dx)>5){var d=Math.abs(c.x-x);if(d<bd){bd=d;best=c;}}}
+        else{if(Math.abs(c.x-x)<26&&((c.y-y)*dy)>5){var d2=Math.abs(c.y-y);if(d2<bd){bd=d2;best=c;}}}}
+      if(!best){segs.push([x,y,x+dx*1500,y+dy*1500]);break;}
+      var hx=dx!==0?best.x:x,hy=dx!==0?y:best.y;segs.push([x,y,hx,hy]);
+      if(best.tgt){lit=true;break;}
+      if(best.state===2){x=hx+dx*3;y=hy+dy*3;continue;}
+      var nd=this.reflect(dx,dy,best.state);dx=nd[0];dy=nd[1];x=hx;y=hy;}
+    this.beamSegs=segs;this.beamLit=lit;}
+  cycleNearest(){var p=this.player,b=null,bd=60;for(var i=0;i<this.crystals.length;i++){var c=this.crystals[i],d=Math.abs(c.x-p.x);if(d<bd){bd=d;b=c;}}if(b){b.state=(b.state+1)%3;if(window.SND&&SND.dodge)SND.dodge();}}
+  drawCrystals(){for(var i=0;i<this.crystals.length;i++){var c=this.crystals[i],g=c.ind;g.clear();
+    if(c.state===2){c.img.setTint(0x5a6a7a);g.lineStyle(3,0x9ab0c0,0.85);g.strokeCircle(c.x,c.y,13);}
+    else{c.img.setTint(0xbfeaff);var a=c.state===0?[-17,17,17,-17]:[-17,-17,17,17];g.lineStyle(4,0x9fe0ff,0.95);g.lineBetween(c.x+a[0],c.y+a[1],c.x+a[2],c.y+a[3]);}}}
+  spawnRock(n){n=n||1;for(var k=0;k<n;k++){(()=>{var rx=170+Math.random()*(this.WW-340);var crack=this.add.text(rx,this.GY-210,'⚠',{fontFamily:'serif',fontSize:'24px',color:'#ff7a3a',stroke:'#3a0c06',strokeThickness:3}).setOrigin(0.5).setDepth(20);this.tweens.add({targets:crack,alpha:0.3,yoyo:true,repeat:3,duration:120});this.time.delayedCall(520,()=>{crack.destroy();if(this.phase!=='play')return;this.rocks.push({img:this.add.image(rx,this.GY-230,'rock_fall').setDisplaySize(38,38).setDepth(9),x:rx,y:this.GY-230,vy:2.7});});})();}}
+  rockHit(){if(this.time.now<this._inv)return;this._inv=this.time.now+1100;this.player.body.setVelocity((this.player.x<this.WW/2?1:-1)*150,-140);this.cameras.main.shake(200,0.008);this.cameras.main.flash(150,160,90,40);if(loseLife(this,'被坠石砸中了!'))return;}
+  open(){if(this.solved)return;this.solved=true;this.addScore(80);if(window.SND)SND.win();this.gateBody.enable=false;this.say('光路接通——石门开了!走过去,前方是地心。',2600);this.tweens.add({targets:[this.gate,this.gateBar],alpha:0,y:'-=160',duration:600});this.cameras.main.flash(500,200,255,220);}
+  update(time,delta){
+    if(this.phase!=='play'){this.player.body.setVelocityX(0);return;}
+    var dt=(delta||16.7)/16.7,p=this.player,now=this.time.now;
+    const L=this.cursors.left.isDown||this.keys.A.isDown,R=this.cursors.right.isDown||this.keys.D.isDown,U=this.cursors.up.isDown||this.keys.W.isDown||this.keys.SPACE.isDown,onF=p.body.blocked.down;
+    if(now>(this._inv-1000))p.body.setVelocityX(L?-200:R?200:0);
+    if(U&&onF&&p.body.velocity.y>-60){p.body.setVelocityY(-330);if(window.SND)SND.jump();axelJuice(p,'jump');}
+    if(onF&&this._air){if(window.SND)SND.land();axelJuice(p,'land');}this._air=!onF;
+    this.lg.setPosition(p.x,p.y);axelAnim(p,p.body.velocity.x,onF);
+    if(Phaser.Input.Keyboard.JustDown(this.keys.J))this.cycleNearest();
+    var nearC=null,nd=60;for(var i=0;i<this.crystals.length;i++){var c=this.crystals[i],d=Math.abs(c.x-p.x);if(d<nd){nd=d;nearC=c;}}
+    if(nearC&&!this.solved){this.prompt.setText('按 J 转动').setPosition(nearC.x,nearC.y-46).setVisible(true);}else this.prompt.setVisible(false);
+    this.traceBeam();this.drawCrystals();
+    var bg=this.beamG;bg.clear();bg.lineStyle(8,0xffe89a,0.22);for(var s=0;s<this.beamSegs.length;s++){bg.lineBetween(this.beamSegs[s][0],this.beamSegs[s][1],this.beamSegs[s][2],this.beamSegs[s][3]);}bg.lineStyle(3,0xfff8da,0.95);for(var s2=0;s2<this.beamSegs.length;s2++){bg.lineBetween(this.beamSegs[s2][0],this.beamSegs[s2][1],this.beamSegs[s2][2],this.beamSegs[s2][3]);}
+    this.tgtGlow.setAlpha(this.beamLit?0.75:0.25);
+    if(this.beamLit&&!this.solved)this.open();
+    this._rockT-=delta;if(this._rockT<=0){this.spawnRock(Math.random()<0.34?2:1);this._rockT=1500+Math.random()*1200;}
+    for(var r=this.rocks.length-1;r>=0;r--){var rk=this.rocks[r];rk.vy+=0.2*dt;rk.y+=rk.vy*dt;rk.img.y=rk.y;rk.img.angle+=5*dt;
+      if(Math.abs(rk.x-p.x)<26&&Math.abs(rk.y-p.y)<34&&now>this._inv){rk.img.destroy();this.rocks.splice(r,1);this.rockHit();continue;}
+      if(rk.y>this.GY+12){rk.img.destroy();this.rocks.splice(r,1);}}
+    if(this.solved&&p.x>this.WW-66){this.phase='done';this.say('穿过石门——地心的光,就在眼前。',1600);this.cameras.main.fadeOut(1200,8,6,16);this.time.delayedCall(1350,()=>this.scene.start('Core'));}
+  }
+}
+// Enter 暂停:常驻顶层场景,监听 Enter 暂停/恢复当前可玩场景。
+class PauseMgr extends Phaser.Scene{constructor(){super({key:'PauseMgr',active:true});}
+  create(){
+    this.ov=this.add.rectangle(W/2,H/2,W,H,0x04060c,0.74).setScrollFactor(0).setDepth(9000).setVisible(false);
+    this.t1=this.add.text(W/2,H/2-26,'暂 停',{fontFamily:'serif',fontSize:'48px',color:'#f4ead6',stroke:'#1a1206',strokeThickness:6}).setOrigin(0.5).setScrollFactor(0).setDepth(9001).setVisible(false);
+    this.t2=this.add.text(W/2,H/2+40,'按 Enter 继续',{fontFamily:'serif',fontSize:'20px',color:'#cbb89a'}).setOrigin(0.5).setScrollFactor(0).setDepth(9001).setVisible(false);
+    this.paused=false;this.target=null;
+    this.input.keyboard.on('keydown-ENTER',()=>this.toggle());
+  }
+  toggle(){
+    var GP=['Prologue','Crater','Descent','Mushroom','Sea','Raft','Boneyard','Chasm','Core'];
+    if(!this.paused){var gp=GP.find(k=>this.scene.isActive(k));if(!gp)return;this.target=gp;this.scene.pause(gp);this.ov.setVisible(true);this.t1.setVisible(true);this.t2.setVisible(true);this.paused=true;}
+    else{if(this.target)this.scene.resume(this.target);this.ov.setVisible(false);this.t1.setVisible(false);this.t2.setVisible(false);this.paused=false;this.target=null;}
+  }
+}
+window.GAME=new Phaser.Game({type:Phaser.AUTO,parent:'wrap',width:W,height:H,backgroundColor:'#05060f',render:{pixelArt:true,antialias:false,roundPixels:true},scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},
+  physics:{default:'arcade',arcade:{gravity:{y:760}}},scene:[Boot,Title,Prologue,Crater,Descent,Mushroom,Sea,Raft,Boneyard,Chasm,Core,PauseMgr]});
+</script>
+</body>
+</html>
